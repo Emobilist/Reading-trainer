@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Felt Edge — learn blackjack basic strategy with drills, an interactive chart, and casino statistics." />
+  <title>Felt Edge · Blackjack Basic Strategy</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23c9a227'/%3E%3Ctext x='32' y='40' text-anchor='middle' font-size='28' font-family='Georgia' fill='%23041c16'%3E♠%3C/text%3E%3C/svg%3E" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand" aria-label="Felt Edge">
+        <div class="brand-mark" aria-hidden="true">♠</div>
+        <div class="brand-text">
+          <strong>Felt Edge</strong>
+          <span>Basic Strategy Atelier</span>
+        </div>
+      </div>
+      <nav class="nav-pills" aria-label="Primary">
+        <button type="button" data-view="home" class="active">Home</button>
+        <button type="button" data-view="practice">Practice</button>
+        <button type="button" data-view="chart">Chart</button>
+        <button type="button" data-view="academy">Academy</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <!-- HOME -->
+      <section id="view-home" class="view active" aria-label="Home">
+        <div class="hero">
+          <div class="hero-copy">
+            <h1>Felt&nbsp;Edge</h1>
+            <p>
+              Train the mathematically correct play for every hand—hard totals, soft totals, and pairs—
+              under 2-deck rules where the dealer stands on all 17s.
+            </p>
+            <div class="cta-row">
+              <button type="button" class="btn btn-primary" data-go="practice">Start drills</button>
+              <button type="button" class="btn btn-ghost" data-go="academy">Why it works</button>
+            </div>
+          </div>
+          <div class="hero-stage" aria-hidden="true">
+            <div class="floating-cards">
+              <div class="card red">
+                <div class="corner tl"><span>A</span><span>♥</span></div>
+                <div class="suit-center">♥</div>
+                <div class="corner br"><span>A</span><span>♥</span></div>
+              </div>
+              <div class="card">
+                <div class="corner tl"><span>K</span><span>♠</span></div>
+                <div class="suit-center">♠</div>
+                <div class="corner br"><span>K</span><span>♠</span></div>
+              </div>
+              <div class="card red">
+                <div class="corner tl"><span>7</span><span>♦</span></div>
+                <div class="suit-center">♦</div>
+                <div class="corner br"><span>7</span><span>♦</span></div>
+              </div>
+            </div>
+            <div class="rule-chip">2 decks · Dealer stands on all 17s</div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>How you’ll learn</h2>
+            <p>Three modes. One chart. Muscle memory that beats superstition.</p>
+          </div>
+          <div class="academy-grid">
+            <article class="academy-card">
+              <h3>Practice</h3>
+              <p>Random two-card spots. Choose Hit, Stand, Double, Split, or Surrender. Instant EV-correct feedback with the “why.”</p>
+            </article>
+            <article class="academy-card">
+              <h3>Chart</h3>
+              <p>Explore the full hard / soft / pairs grid. Tap any cell to inspect the recommended action and context.</p>
+            </article>
+            <article class="academy-card wide">
+              <h3>Academy</h3>
+              <p>House edge, dealer bust rates, surrender math, and table best practices—so you know what the chart is optimizing.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- PRACTICE -->
+      <section id="view-practice" class="view" aria-label="Practice">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Strategy drills</h2>
+            <p>Play the chart. Ignore hunches.</p>
+          </div>
+
+          <div class="stats-bar" aria-live="polite">
+            <div class="stat"><span class="label">Streak</span><span class="value" id="stat-streak">0</span></div>
+            <div class="stat"><span class="label">Correct</span><span class="value" id="stat-correct">0</span></div>
+            <div class="stat"><span class="label">Attempts</span><span class="value" id="stat-attempts">0</span></div>
+            <div class="stat"><span class="label">Accuracy</span><span class="value" id="stat-accuracy">—</span></div>
+          </div>
+
+          <div class="table-felt">
+            <div class="hand-row">
+              <div class="hand-label">Dealer upcard</div>
+              <div class="cards-row" id="dealer-cards"></div>
+              <div class="hand-meta" id="dealer-meta"></div>
+            </div>
+            <div class="hand-row player">
+              <div class="hand-label">Your hand</div>
+              <div class="cards-row" id="player-cards"></div>
+              <div class="hand-meta" id="player-meta"></div>
+            </div>
+
+            <div class="action-pad" role="group" aria-label="Choose action">
+              <button type="button" class="btn btn-action hit" data-action="H">Hit</button>
+              <button type="button" class="btn btn-action stand" data-action="S">Stand</button>
+              <button type="button" class="btn btn-action double" data-action="D">Double</button>
+              <button type="button" class="btn btn-action split" data-action="P">Split</button>
+              <button type="button" class="btn btn-action surrender" data-action="R">Surrender</button>
+            </div>
+          </div>
+
+          <div class="feedback" id="feedback" role="status">Deal a hand and lock in your play.</div>
+
+          <div class="drill-controls">
+            <button type="button" class="btn btn-primary" id="btn-next">Next hand</button>
+            <button type="button" class="btn btn-ghost" id="btn-reset-stats">Reset stats</button>
+            <label>
+              Focus
+              <select id="focus-select" aria-label="Hand type focus">
+                <option value="any">Any hand</option>
+                <option value="hard">Hard totals</option>
+                <option value="soft">Soft totals</option>
+                <option value="pair">Pairs</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- CHART -->
+      <section id="view-chart" class="view" aria-label="Strategy chart">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Basic strategy chart</h2>
+            <p>2 decks · Dealer stands on all 17s · DAS assumed for pairs</p>
+          </div>
+
+          <div class="legend" aria-hidden="true">
+            <span><i class="swatch act-hit"></i> H Hit</span>
+            <span><i class="swatch act-stand"></i> S Stand</span>
+            <span><i class="swatch act-double"></i> D Double / else Hit</span>
+            <span><i class="swatch act-ds"></i> DS Double / else Stand</span>
+            <span><i class="swatch act-split"></i> P Split</span>
+            <span><i class="swatch act-surrender"></i> R Surrender / else Hit</span>
+          </div>
+
+          <div class="chart-tabs" role="tablist">
+            <button type="button" class="active" data-chart="hard" role="tab" aria-selected="true">Hard totals</button>
+            <button type="button" data-chart="soft" role="tab" aria-selected="false">Soft totals</button>
+            <button type="button" data-chart="pairs" role="tab" aria-selected="false">Pairs</button>
+          </div>
+
+          <div class="chart-scroll">
+            <table class="strategy-table" id="strategy-table" aria-label="Strategy grid"></table>
+          </div>
+
+          <div class="chart-inspector" id="chart-inspector">
+            Tap any cell to inspect the recommended play.
+          </div>
+        </div>
+      </section>
+
+      <!-- ACADEMY -->
+      <section id="view-academy" class="view" aria-label="Academy">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Academy · statistics &amp; best practices</h2>
+            <p>Background that turns memorization into understanding.</p>
+          </div>
+
+          <div class="academy-grid">
+            <article class="academy-card">
+              <h3>House edge, compressed</h3>
+              <p>
+                Blind play can gift the casino ~2% or more. Perfect basic strategy under common shoe rules
+                squeezes that toward roughly <strong style="color:var(--brass-bright)">0.2–0.5%</strong>.
+                Card counting and composition-dependent deviations shave more—but only after the chart is automatic.
+              </p>
+              <div class="edge-meter" id="edge-meter" style="--edge-width: 22%"><i></i></div>
+              <div class="edge-labels"><span>Blind play</span><span>Basic strategy</span><span>Advantage play</span></div>
+            </article>
+
+            <article class="academy-card">
+              <h3>Why dealer 4–5–6 matter</h3>
+              <p>
+                Those upcards bust most often. Strategy therefore stands on stiff totals (12–16), doubles soft hands,
+                and splits productive pairs—pressing the dealer’s vulnerability instead of “feeling lucky.”
+              </p>
+              <ul>
+                <li>Stand hard 13–16 vs 2–6</li>
+                <li>Stand hard 12 vs 4–6 only</li>
+                <li>Double soft hands aggressively vs weak upcards</li>
+              </ul>
+            </article>
+
+            <article class="academy-card">
+              <h3>Hard vs soft vs pairs</h3>
+              <ul>
+                <li><strong>Hard</strong> — no usable Ace; every hit can bust.</li>
+                <li><strong>Soft</strong> — Ace counts as 11; one hit cannot bust.</li>
+                <li><strong>Pairs</strong> — decide split first; 5s and 10s almost never split.</li>
+              </ul>
+              <p style="margin-top:0.75rem">Priority: check for blackjack → pairs → soft → hard.</p>
+            </article>
+
+            <article class="academy-card">
+              <h3>Surrender &amp; doubles</h3>
+              <p>
+                Late surrender on 15 vs 10 and 16 vs 9/10/A dumps the worst EV spots for half a bet.
+                Doubling is not “greed”—it is concentrating wager size when your conditional edge peaks
+                (hard 9–11, many soft hands vs weak dealers).
+              </p>
+            </article>
+
+            <article class="academy-card wide">
+              <h3>Table best practices</h3>
+              <ul>
+                <li>Prefer tables with <em>dealer stands on soft 17</em>, late surrender, DAS, and fewer decks when available.</li>
+                <li>Never take insurance as a basic-strategy player—it is a side bet with negative EV.</li>
+                <li>Never split tens or 5s; always split Aces and 8s.</li>
+                <li>Ignore streak superstition. Each hand is an independent conditional EV problem.</li>
+                <li>Bankroll: keep session risk small vs total roll; basic strategy reduces variance’s cruelty, it does not erase it.</li>
+                <li>Rule deviations matter: H17, no DAS, or no surrender each nudge a few chart cells—relearn for the table you actually play.</li>
+              </ul>
+            </article>
+
+            <article class="academy-card wide">
+              <p class="quote">“The chart is not opinion. It is the long-run average of every legal next card.”</p>
+              <p style="margin:0.75rem 0 0;color:var(--ivory-dim)">Felt Edge · drill until the correct cell feels inevitable.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <p class="footer-note">
+      Educational trainer for 2-deck S17 basic strategy. Not gambling advice. Play responsibly where legal.
+    </p>
+  </div>
+
+  <script src="js/strategy.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
