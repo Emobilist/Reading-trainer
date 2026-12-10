@@ -31,19 +31,29 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html {
   scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
+  min-height: 100dvh;
   font-family: var(--font-body);
   color: var(--ivory);
   background: var(--felt-deep);
   overflow-x: hidden;
+  touch-action: manipulation;
+  padding:
+    env(safe-area-inset-top, 0px)
+    env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px)
+    env(safe-area-inset-left, 0px);
 }
 
 body::before {
@@ -108,7 +118,7 @@ select {
 .app-shell {
   width: min(1120px, calc(100% - 2rem));
   margin: 0 auto;
-  padding: 1.25rem 0 4rem;
+  padding: 1.25rem 0 max(4rem, calc(2rem + env(safe-area-inset-bottom, 0px)));
 }
 
 .topbar {
@@ -280,12 +290,14 @@ select {
 
 .btn-action {
   min-width: 7.5rem;
+  min-height: 48px;
   padding: 0.95rem 1.1rem;
   border-radius: 14px;
   border: 1px solid transparent;
   color: var(--ivory);
   font-weight: 600;
   letter-spacing: 0.02em;
+  touch-action: manipulation;
 }
 
 .btn-action.hit { background: linear-gradient(160deg, #247a55, #145c3d); }
@@ -616,7 +628,10 @@ select {
   color: var(--ivory);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  padding: 0.45rem 0.7rem;
+  padding: 0.55rem 0.7rem;
+  font-size: 16px; /* prevents iOS Safari zoom-on-focus */
+  min-height: 44px;
+  max-width: 100%;
 }
 
 /* ——— Chart ——— */
@@ -674,8 +689,23 @@ select {
 
 .chart-scroll {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
   border-radius: 14px;
   border: 1px solid rgba(255, 255, 255, 0.06);
+  /* hint that the chart scrolls sideways on narrow screens */
+  background:
+    linear-gradient(90deg, rgba(4, 28, 22, 0.95), transparent 28px) left center / 28px 100% no-repeat,
+    linear-gradient(270deg, rgba(4, 28, 22, 0.95), transparent 28px) right center / 28px 100% no-repeat,
+    rgba(0, 0, 0, 0.12);
+  background-attachment: local, local, scroll;
+}
+
+.chart-hint {
+  display: none;
+  margin: 0 0 0.65rem;
+  font-size: 0.78rem;
+  color: var(--ivory-dim);
 }
 
 .strategy-table {
@@ -688,37 +718,46 @@ select {
 .strategy-table th,
 .strategy-table td {
   text-align: center;
-  padding: 0.42rem 0.2rem;
+  padding: 0.55rem 0.25rem;
   border: 1px solid rgba(0, 0, 0, 0.2);
 }
 
 .strategy-table thead th {
-  background: rgba(0, 0, 0, 0.45);
+  background: #08261d;
   color: var(--brass-bright);
   font-weight: 600;
   position: sticky;
   top: 0;
+  z-index: 2;
 }
 
 .strategy-table tbody th {
-  background: rgba(0, 0, 0, 0.35);
+  background: #0c3226;
   color: var(--ivory);
   font-weight: 500;
   text-align: left;
   padding-left: 0.65rem;
   white-space: nowrap;
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-shadow: 4px 0 8px rgba(0, 0, 0, 0.25);
+}
+
+.strategy-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: #061c15;
+  box-shadow: 4px 0 8px rgba(0, 0, 0, 0.25);
 }
 
 .strategy-table td {
   font-weight: 700;
   cursor: pointer;
   transition: transform 0.15s, filter 0.15s;
-}
-
-.strategy-table td:hover {
-  filter: brightness(1.15);
-  transform: scale(1.06);
-  z-index: 1;
+  min-width: 2.4rem;
+  min-height: 2.4rem;
 }
 
 .strategy-table td.hl,
@@ -872,30 +911,64 @@ select {
   75% { transform: translateX(5px); }
 }
 
+/* iPad / tablet portrait */
+@media (max-width: 1024px) {
+  .app-shell {
+    width: min(1120px, calc(100% - 1.5rem));
+  }
+
+  .hero {
+    gap: 1.5rem;
+  }
+
+  .nav-pills button {
+    min-height: 44px;
+  }
+}
+
+/* Phones + compact tablets */
 @media (max-width: 860px) {
   .hero {
     grid-template-columns: 1fr;
     min-height: auto;
+    gap: 1.25rem;
+  }
+
+  .hero-copy h1 {
+    font-size: clamp(2.35rem, 11vw, 3.4rem);
+  }
+
+  .hero-copy p {
+    max-width: none;
+    font-size: 1rem;
+  }
+
+  .cta-row .btn {
+    flex: 1 1 auto;
+    text-align: center;
+    min-height: 48px;
   }
 
   .hero-stage {
-    aspect-ratio: 16 / 11;
-    max-height: 320px;
+    aspect-ratio: 16 / 12;
+    max-height: 280px;
+    order: -1;
   }
 
   .floating-cards {
-    transform: scale(0.82);
-    transform-origin: center 40%;
+    transform: scale(0.72);
+    transform-origin: center 35%;
   }
 
   .rule-chip {
-    bottom: 0.75rem;
+    bottom: 0.65rem;
     font-size: 0.62rem;
-    letter-spacing: 0.06em;
-    max-width: calc(100% - 1.5rem);
+    letter-spacing: 0.05em;
+    max-width: calc(100% - 1.25rem);
     white-space: normal;
     text-align: center;
     line-height: 1.3;
+    z-index: 2;
   }
 
   .stats-bar {
@@ -910,21 +983,33 @@ select {
   .topbar {
     flex-direction: column;
     align-items: stretch;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    padding-top: 0.5rem;
+    padding-bottom: 0.85rem;
+    background: linear-gradient(180deg, rgba(4, 28, 22, 0.97), rgba(4, 28, 22, 0.92) 70%, transparent);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
 
   .nav-pills {
-    justify-content: stretch;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 0.25rem;
     border-radius: 14px;
   }
 
   .nav-pills button {
-    padding: 0.55rem 0.35rem;
-    font-size: 0.78rem;
+    padding: 0.65rem 0.2rem;
+    font-size: 0.74rem;
     text-align: center;
     border-radius: 10px;
+    min-height: 44px;
+  }
+
+  .panel {
+    padding: 1.1rem 0.95rem;
   }
 
   .panel-head {
@@ -934,6 +1019,201 @@ select {
 
   .brand-text strong {
     font-size: 1.15rem;
+  }
+
+  .table-felt {
+    padding: 1.15rem 0.75rem 1rem;
+  }
+
+  .card {
+    width: 72px;
+    height: 104px;
+  }
+
+  .cards-row {
+    min-height: 104px;
+    gap: 0.45rem;
+  }
+
+  .drill-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .drill-controls .btn,
+  .drill-controls label {
+    width: 100%;
+  }
+
+  .drill-controls label {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.35rem;
+  }
+
+  .chart-hint {
+    display: block;
+  }
+
+  .strategy-table {
+    min-width: 560px;
+    font-size: 0.78rem;
+  }
+
+  .strategy-table th,
+  .strategy-table td {
+    padding: 0.65rem 0.2rem;
+  }
+
+  /* Avoid sticky hover “stuck” states on touch devices */
+  .strategy-table td:hover {
+    transform: none;
+  }
+
+  .academy-card:hover {
+    transform: none;
+  }
+}
+
+/* Phones only: compact 2×2+1 action grid */
+@media (max-width: 767px) {
+  .action-pad {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+  }
+
+  .btn-action {
+    min-width: 0;
+    width: 100%;
+    min-height: 52px;
+    font-size: 0.95rem;
+  }
+
+  .btn-action.surrender {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Narrow phones (iPhone SE / mini) */
+@media (max-width: 390px) {
+  .app-shell {
+    width: calc(100% - 1rem);
+  }
+
+  .nav-pills button {
+    font-size: 0.68rem;
+    letter-spacing: -0.01em;
+  }
+
+  .brand-text span {
+    display: none;
+  }
+
+  .card {
+    width: 64px;
+    height: 92px;
+  }
+
+  .floating-cards {
+    transform: scale(0.62);
+  }
+
+  .hero-stage {
+    max-height: 240px;
+  }
+}
+
+/* iPad / tablets */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .academy-card {
+    grid-column: span 6;
+  }
+
+  .academy-card.wide {
+    grid-column: span 12;
+  }
+
+  .hero {
+    grid-template-columns: 1.05fr 0.95fr;
+    align-items: center;
+  }
+
+  .hero-stage {
+    order: 0;
+    max-height: none;
+    aspect-ratio: 1 / 1;
+    width: 100%;
+  }
+
+  .floating-cards {
+    transform: none;
+    margin: 0 auto;
+  }
+
+  .action-pad {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 0.65rem;
+  }
+
+  .btn-action {
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+    grid-column: span 2;
+  }
+
+  .btn-action.split,
+  .btn-action.surrender {
+    grid-column: span 3;
+  }
+}
+
+/* Phone landscape: keep practice usable without giant hero */
+@media (max-height: 500px) and (orientation: landscape) {
+  .hero-stage {
+    max-height: 160px;
+  }
+
+  .floating-cards {
+    transform: scale(0.5);
+  }
+
+  .topbar {
+    position: static;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .action-pad {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 0.4rem;
+  }
+
+  .btn-action {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.55rem 0.35rem;
+    font-size: 0.78rem;
+  }
+
+  .btn-action.surrender {
+    grid-column: auto !important;
+  }
+}
+
+@media (hover: none) {
+  .strategy-table td:hover,
+  .academy-card:hover,
+  .btn-primary:hover,
+  .btn-ghost:hover,
+  .btn-action:hover {
+    transform: none;
+    filter: none;
   }
 }
 
