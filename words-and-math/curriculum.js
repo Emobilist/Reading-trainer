@@ -283,34 +283,39 @@
     Z: "zee",
   };
 
-  const LETTER_PHONICS = {
-    A: "a as in apple",
-    B: "b as in ball",
-    C: "c as in cat",
-    D: "d as in dog",
-    E: "e as in egg",
-    F: "f as in fish",
-    G: "g as in goat",
-    H: "h as in hat",
-    I: "i as in igloo",
-    J: "j as in jam",
-    K: "k as in kite",
-    L: "l as in leaf",
-    M: "m as in moon",
-    N: "n as in nest",
-    O: "o as in octopus",
-    P: "p as in pig",
-    Q: "q as in queen",
-    R: "r as in rain",
-    S: "s as in sun",
-    T: "t as in tree",
-    U: "u as in umbrella",
-    V: "v as in van",
-    W: "w as in water",
-    X: "x as in fox",
-    Y: "y as in yellow",
-    Z: "z as in zebra",
+  /** Phonics anchors: spoken cue + picture shown with the letter */
+  const LETTER_EXAMPLES = {
+    A: { word: "apple", emoji: "🍎", speak: "a as in apple" },
+    B: { word: "ball", emoji: "⚽", speak: "b as in ball" },
+    C: { word: "cat", emoji: "🐱", speak: "c as in cat" },
+    D: { word: "dog", emoji: "🐶", speak: "d as in dog" },
+    E: { word: "egg", emoji: "🥚", speak: "e as in egg" },
+    F: { word: "fish", emoji: "🐟", speak: "f as in fish" },
+    G: { word: "goat", emoji: "🐐", speak: "g as in goat" },
+    H: { word: "hat", emoji: "🎩", speak: "h as in hat" },
+    I: { word: "igloo", emoji: "🏠", speak: "i as in igloo" },
+    J: { word: "jam", emoji: "🫙", speak: "j as in jam" },
+    K: { word: "kite", emoji: "🪁", speak: "k as in kite" },
+    L: { word: "leaf", emoji: "🍃", speak: "l as in leaf" },
+    M: { word: "moon", emoji: "🌙", speak: "m as in moon" },
+    N: { word: "nest", emoji: "🪺", speak: "n as in nest" },
+    O: { word: "octopus", emoji: "🐙", speak: "o as in octopus" },
+    P: { word: "pig", emoji: "🐷", speak: "p as in pig" },
+    Q: { word: "queen", emoji: "👑", speak: "q as in queen" },
+    R: { word: "rain", emoji: "🌧️", speak: "r as in rain" },
+    S: { word: "sun", emoji: "☀️", speak: "s as in sun" },
+    T: { word: "tree", emoji: "🌳", speak: "t as in tree" },
+    U: { word: "umbrella", emoji: "☂️", speak: "u as in umbrella" },
+    V: { word: "van", emoji: "🚐", speak: "v as in van" },
+    W: { word: "water", emoji: "💧", speak: "w as in water" },
+    X: { word: "fox", emoji: "🦊", speak: "x as in fox" },
+    Y: { word: "yellow", emoji: "💛", speak: "y as in yellow" },
+    Z: { word: "zebra", emoji: "🦓", speak: "z as in zebra" },
   };
+
+  const LETTER_PHONICS = Object.fromEntries(
+    Object.entries(LETTER_EXAMPLES).map(([k, v]) => [k, v.speak])
+  );
 
   const BADGES = [
     { id: "first-star", title: "First Star", need: { stars: 1 } },
@@ -699,36 +704,48 @@
 
     if (levelId === "abc-say") {
       const L = letterBag;
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-say",
         prompt: `Tap the letter ${L}`,
-        speak: `Find the letter ${LETTER_SOUNDS[L]}. ${LETTER_PHONICS[L]}.`,
+        speak: `Find the letter ${LETTER_SOUNDS[L]}. ${ex.speak}.`,
         answer: L,
         choices: uniqueChoices(L, letters, nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: `${L} — ${ex.word}`,
+        hint: ex.speak,
       };
     }
     if (levelId === "abc-find") {
       const L = letterBag;
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-find",
         prompt: "Which letter do you hear?",
-        speak: `Listen. ${LETTER_PHONICS[L]}. Tap that letter.`,
+        speak: `Look at the picture. ${ex.speak}. Tap that letter.`,
         answer: L,
         choices: uniqueChoices(L, letters, nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: ex.word,
+        hint: ex.speak,
       };
     }
     if (levelId === "abc-case") {
       const L = pick(letters);
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-case",
         prompt: `Find the little letter for ${L}`,
-        speak: `This is big ${LETTER_SOUNDS[L]}. Tap little ${LETTER_SOUNDS[L]}.`,
+        speak: `This is big ${LETTER_SOUNDS[L]}, ${ex.speak}. Tap little ${LETTER_SOUNDS[L]}.`,
         answer: L.toLowerCase(),
         displayUpper: L,
         choices: uniqueChoices(L.toLowerCase(), letters.map((x) => x.toLowerCase()), nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: `${L}${L.toLowerCase()} — ${ex.word}`,
+        hint: ex.speak,
       };
     }
     if (levelId === "words-2" || levelId === "words-3" || levelId === "words-4") {
@@ -741,6 +758,7 @@
         speak: `Look at the picture. Find the word ${item.speak}.`,
         answer: item.word,
         emoji: item.emoji,
+        pictureLabel: "",
         hint: item.hint,
         choices: uniqueChoices(item.word, distractors.concat(item.word), nChoices),
         big: false,
@@ -781,6 +799,7 @@
     LETTER_LEVELS,
     FIRST_WORDS,
     LETTER_SOUNDS,
+    LETTER_EXAMPLES,
     LETTER_PHONICS,
     BADGES,
     PRAISE,
