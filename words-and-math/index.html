@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1"
+    />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Words & Math" />
+    <meta name="theme-color" content="#9fd8f0" />
+    <title>Words & Math</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;650;700&family=Nunito:wght@600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <h1>Words & Math</h1>
+          <span class="tag" id="playerName">Player</span>
+        </div>
+        <div class="stats">
+          <span class="chip" id="starCount" aria-label="Stars">★ 0</span>
+          <span class="chip" id="streakCount" aria-label="Streak">🔥 0</span>
+          <button class="btn btn-ghost voice-toggle active" id="voiceBtn" type="button" aria-pressed="true" title="Toggle voice">
+            🔊 Voice
+          </button>
+        </div>
+      </header>
+
+      <main>
+        <!-- Welcome -->
+        <section class="screen active" data-screen="welcome" aria-label="Welcome">
+          <div class="hero-panel">
+            <div class="hero-kicker">Learn · Play · Grow</div>
+            <h2>Words & Math</h2>
+            <p>
+              Math adventures for six-year-olds and letter play for four-year-olds — with voice,
+              stars, and memory tricks that stick.
+            </p>
+            <div class="name-row">
+              <label class="sr-only" for="nameInput">Your name</label>
+              <input id="nameInput" type="text" maxlength="24" placeholder="Type your name" autocomplete="nickname" />
+              <button class="btn btn-primary" id="startBtn" type="button">Let's go</button>
+            </div>
+            <div class="badge-row" id="badgeRow" aria-live="polite"></div>
+          </div>
+        </section>
+
+        <!-- Hub -->
+        <section class="screen" data-screen="hub" aria-label="Choose mode">
+          <div class="hero-panel" style="margin-bottom: 16px">
+            <div class="hero-kicker">Choose your path</div>
+            <h2 id="hubHello">Hi!</h2>
+            <p>Pick Math Trainer or Letters. Your stars and badges stay with you.</p>
+          </div>
+          <div class="mode-grid">
+            <button class="mode-card" id="mathModeBtn" type="button">
+              <span class="emoji" aria-hidden="true">🧮</span>
+              <h3>Math Trainer</h3>
+              <p>Numbers to 100, sums, and the 1×1 — with Merktricks & Eselbrücken.</p>
+            </button>
+            <button class="mode-card" id="lettersModeBtn" type="button">
+              <span class="emoji" aria-hidden="true">🔤</span>
+              <h3>Letters</h3>
+              <p>For four-year-olds: alphabet sounds, then first little words.</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- Levels -->
+        <section class="screen" data-screen="levels" aria-label="Levels">
+          <div class="toolbar">
+            <button class="btn btn-secondary" id="backHubBtn" type="button">← Home</button>
+            <div>
+              <strong id="levelsTitle">Levels</strong>
+              <div id="levelsSub" style="color: var(--ink-soft); font-size: 0.95rem"></div>
+            </div>
+            <span></span>
+          </div>
+          <div class="level-list" id="levelList" style="margin-top: 14px"></div>
+        </section>
+
+        <!-- Play -->
+        <section class="screen" data-screen="play" aria-label="Play">
+          <div class="play-shell" id="playShell">
+            <div class="toolbar">
+              <button class="btn btn-secondary" id="backLevelsBtn" type="button">← Levels</button>
+              <button class="btn btn-mint" id="replaySpeakBtn" type="button">🔊 Hear again</button>
+            </div>
+            <div class="trick-card" id="trickCard">
+              <h3 id="trickTitle">Trick</h3>
+              <p id="trickBody"></p>
+            </div>
+            <div class="progress-rail" aria-hidden="true"><span id="progressBar"></span></div>
+            <div class="question-card">
+              <div class="emoji-hero" id="qEmoji" hidden aria-hidden="true"></div>
+              <p class="prompt" id="qPrompt">?</p>
+              <p class="hint" id="qHint"></p>
+              <div class="choices" id="choices"></div>
+              <div class="feedback" id="feedback" aria-live="polite"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal">
+        <h2 id="modalTitle">Great!</h2>
+        <p id="modalBody"></p>
+        <div class="name-row" style="justify-content: center">
+          <button class="btn btn-primary" id="modalAgain" type="button">Play again</button>
+          <button class="btn btn-secondary" id="modalLevels" type="button">Levels</button>
+          <button class="btn btn-ghost" id="modalHub" type="button">Home</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="curriculum.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
