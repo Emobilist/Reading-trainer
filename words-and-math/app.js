@@ -202,19 +202,37 @@
     els.progressBar.style.width = `${pct}%`;
     els.qPrompt.textContent = q.prompt;
     els.qHint.textContent = q.mnemonic || q.hint || (state.level.trick ? state.level.trick.title : "");
-    const hero = q.emoji || (q.displayUpper ? q.displayUpper : "");
-    els.qEmoji.textContent = hero;
-    if (hero) els.qEmoji.removeAttribute("hidden");
-    else els.qEmoji.setAttribute("hidden", "");
-    els.qEmoji.style.display = hero ? "block" : "none";
+    const heroEmoji = q.emoji || "";
+    const heroLabel = q.pictureLabel || "";
+    if (heroEmoji || heroLabel) {
+      els.qEmoji.textContent = heroEmoji || (q.displayUpper ? q.displayUpper : "");
+      els.qPictureLabel.textContent = heroLabel;
+      els.qPicture.removeAttribute("hidden");
+      els.qPicture.setAttribute("aria-hidden", "false");
+    } else if (q.displayUpper) {
+      els.qEmoji.textContent = q.displayUpper;
+      els.qPictureLabel.textContent = "";
+      els.qPicture.removeAttribute("hidden");
+      els.qPicture.setAttribute("aria-hidden", "false");
+    } else {
+      els.qPicture.setAttribute("hidden", "");
+      els.qPicture.setAttribute("aria-hidden", "true");
+      els.qEmoji.textContent = "";
+      els.qPictureLabel.textContent = "";
+    }
     els.feedback.textContent = "";
     els.feedback.className = "feedback";
 
     els.choices.innerHTML = "";
-    q.choices.forEach((choice) => {
+    q.choices.forEach((choice, i) => {
       const btn = document.createElement("button");
-      btn.className = "choice" + (q.big ? " big" : "");
-      btn.textContent = String(choice);
+      const icon = q.choiceIcons && q.choiceIcons[i];
+      btn.className = "choice" + (q.big ? " big" : "") + (icon ? " has-icon" : "");
+      if (icon) {
+        btn.innerHTML = `<span class="choice-icon" aria-hidden="true">${icon}</span><span>${escapeHtml(String(choice))}</span>`;
+      } else {
+        btn.textContent = String(choice);
+      }
       btn.addEventListener("click", () => answer(choice, btn));
       els.choices.appendChild(btn);
     });
@@ -362,7 +380,9 @@
     els.progressBar = $("progressBar");
     els.qPrompt = $("qPrompt");
     els.qHint = $("qHint");
+    els.qPicture = $("qPicture");
     els.qEmoji = $("qEmoji");
+    els.qPictureLabel = $("qPictureLabel");
     els.choices = $("choices");
     els.feedback = $("feedback");
     els.overlay = $("overlay");
