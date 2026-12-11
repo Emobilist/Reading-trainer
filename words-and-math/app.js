@@ -129,7 +129,7 @@
     els.levelsTitle.textContent = state.mode === "math" ? "Math path" : "Letters path";
     els.levelsSub.textContent =
       state.mode === "math"
-        ? "Step by step — numbers, sums, then times tables."
+        ? "20 levels — from numbers to times tables, stories, and Galaxy Boss."
         : "Built for four-year-olds: big letters, sounds, then tiny words.";
 
     els.levelList.innerHTML = list
