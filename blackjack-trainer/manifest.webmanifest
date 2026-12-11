@@ -1,0 +1,24 @@
+{
+  "name": "Felt Edge",
+  "short_name": "Felt Edge",
+  "description": "Learn blackjack basic strategy with drills, chart, and academy.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#041c16",
+  "theme_color": "#041c16",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
