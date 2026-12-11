@@ -2,8 +2,8 @@
 
 Offline-friendly educational web app for iPad Safari.
 
-- **Math Trainer** — ~6 years old (Grade 1–2): numbers 1–100, addition/subtraction, skip counting, small & big 1×1 with Merktricks / Eselbrücken
-- **Letters** — ~4 years old: alphabet recognition & sounds, then first 2–4 letter words
+- **Math Trainer** — ~6 years old (Grade 1–2): 20 leveled worlds from numbers 1–100 through 1×1, bonds, division shares, story sums, and Galaxy Boss — with Merktricks / Eselbrücken
+- **Letters** — ~4 years old: alphabet recognition & sounds (with picture cues), then first 2–4 letter words
 
 ## Open on iPad
 

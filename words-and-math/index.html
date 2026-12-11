@@ -42,8 +42,8 @@
             <div class="hero-kicker">Learn · Play · Grow</div>
             <h2>Words & Math</h2>
             <p>
-              Math adventures for six-year-olds and letter play for four-year-olds — with voice,
-              stars, and memory tricks that stick.
+              Math adventures for six-year-olds (20 levels!) and letter play for four-year-olds —
+              with voice, stars, pictures, and memory tricks that stick.
             </p>
             <div class="name-row">
               <label class="sr-only" for="nameInput">Your name</label>
@@ -101,7 +101,10 @@
             </div>
             <div class="progress-rail" aria-hidden="true"><span id="progressBar"></span></div>
             <div class="question-card">
-              <div class="emoji-hero" id="qEmoji" hidden aria-hidden="true"></div>
+              <div class="picture-hero" id="qPicture" hidden>
+                <span class="picture-emoji" id="qEmoji" aria-hidden="true"></span>
+                <span class="picture-label" id="qPictureLabel"></span>
+              </div>
               <p class="prompt" id="qPrompt">?</p>
               <p class="hint" id="qHint"></p>
               <div class="choices" id="choices"></div>

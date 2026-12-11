@@ -152,6 +152,147 @@
         tip: "Boss levels mix old skills on purpose — that is how memories stick.",
       },
     },
+    // —— World 2: deeper Grade 1–2 stretch (10 new levels) ——
+    {
+      id: "compare-order",
+      title: "Bigger / Smaller",
+      subtitle: "Compare and order numbers",
+      world: "numbers",
+      starsToClear: 3,
+      questionsPerRound: 7,
+      pedagogy: "Comparison language and ordering cement place value.",
+      trick: {
+        title: "Alligator Mouth",
+        speak: "The hungry alligator always eats the bigger number. Point its mouth toward the feast.",
+        tip: "Compare tens first. If tens tie, check the ones.",
+      },
+    },
+    {
+      id: "triple-add",
+      title: "Three Friends",
+      subtitle: "Add three numbers within 20",
+      world: "add",
+      starsToClear: 4,
+      questionsPerRound: 7,
+      pedagogy: "Associativity: group friendly pairs first.",
+      trick: {
+        title: "Friendly Pair First",
+        speak: "Look for a pair that makes ten, add those first, then add the last friend.",
+        tip: "4 + 6 + 3 → make 10, then +3 = 13.",
+      },
+    },
+    {
+      id: "missing-number",
+      title: "Mystery Box",
+      subtitle: "Find the missing number",
+      world: "add",
+      starsToClear: 4,
+      questionsPerRound: 7,
+      pedagogy: "Unknown addend builds equation sense and inverse thinking.",
+      trick: {
+        title: "Balance Scale",
+        speak: "Both sides must balance. If one side is twelve, the other side must also make twelve.",
+        tip: "□ + 5 = 12 → count up from 5 to 12, or think 12 − 5.",
+      },
+    },
+    {
+      id: "sub-bridge",
+      title: "Bridge Back",
+      subtitle: "Subtract across ten",
+      world: "sub",
+      starsToClear: 4,
+      questionsPerRound: 7,
+      pedagogy: "Crossing ten downward is the twin of make-a-ten.",
+      trick: {
+        title: "Hop to Ten, Then Hop Again",
+        speak: "Subtract down to ten first, then take away what is left.",
+        tip: "13 − 5: hop 3 to reach 10, then hop 2 more → 8.",
+      },
+    },
+    {
+      id: "bonds-20",
+      title: "Bond Builders",
+      subtitle: "Number bonds to 20",
+      world: "add",
+      starsToClear: 4,
+      questionsPerRound: 7,
+      pedagogy: "Automatic bonds free working memory for multi-step work.",
+      trick: {
+        title: "Mirror to Twenty",
+        speak: "Twenty is two full hands of tens. What partner makes twenty with your number?",
+        tip: "8 + ? = 20 → think 8 + 2 = 10, then need 10 more → 12.",
+      },
+    },
+    {
+      id: "mul-mix",
+      title: "Times Mixer",
+      subtitle: "Full 1×1 mixed practice",
+      world: "mul",
+      starsToClear: 5,
+      questionsPerRound: 8,
+      pedagogy: "Interleaved multiplication strengthens retrieval over blocked drill.",
+      trick: {
+        title: "Toolbox Recall",
+        speak: "Pull out your tricks: doubles, fives, nines fingers, and six-ate forty-eight.",
+        tip: "Hard fact? Flip it, or build from a neighbor fact you know.",
+      },
+    },
+    {
+      id: "fair-share",
+      title: "Fair Shares",
+      subtitle: "Division as sharing equally",
+      world: "div",
+      starsToClear: 4,
+      questionsPerRound: 7,
+      pedagogy: "Division as equal groups / inverse of multiplication.",
+      trick: {
+        title: "Cookies on Plates",
+        speak: "Division shares cookies onto plates. How many on each plate?",
+        tip: "12 ÷ 3: think how many groups of 3 fit in 12, or 3 × ? = 12.",
+      },
+    },
+    {
+      id: "half-double",
+      title: "Half & Double",
+      subtitle: "Halves and doubles bridge",
+      world: "mul",
+      starsToClear: 3,
+      questionsPerRound: 7,
+      pedagogy: "Halving/doubling links ×2 and ÷2 fluently.",
+      trick: {
+        title: "Mirror Twin",
+        speak: "Double is a mirror twin. Half is folding the number in two equal pieces.",
+        tip: "Double 7 = 14. Half of 14 = 7. They unlock each other.",
+      },
+    },
+    {
+      id: "story-sums",
+      title: "Story Sums",
+      subtitle: "Tiny word problems",
+      world: "story",
+      starsToClear: 4,
+      questionsPerRound: 6,
+      pedagogy: "Apply operations in everyday language with picture support.",
+      trick: {
+        title: "Find the Action Word",
+        speak: "Listen for the action: get more means add, give away means subtract, share means divide.",
+        tip: "Picture the story first, then pick the number sentence.",
+      },
+    },
+    {
+      id: "galaxy-boss",
+      title: "Galaxy Boss",
+      subtitle: "Ultimate mixed challenge",
+      world: "boss",
+      starsToClear: 5,
+      questionsPerRound: 10,
+      pedagogy: "Spaced, interleaved mastery check across the whole path.",
+      trick: {
+        title: "Champion Checklist",
+        speak: "Read twice. Spot the operation. Use a Merktrick. Check if the answer makes sense.",
+        tip: "You have every tool from Number Friends to Fair Shares — pick one and go.",
+      },
+    },
   ];
 
   const LETTER_LEVELS = [
@@ -283,34 +424,39 @@
     Z: "zee",
   };
 
-  const LETTER_PHONICS = {
-    A: "a as in apple",
-    B: "b as in ball",
-    C: "c as in cat",
-    D: "d as in dog",
-    E: "e as in egg",
-    F: "f as in fish",
-    G: "g as in goat",
-    H: "h as in hat",
-    I: "i as in igloo",
-    J: "j as in jam",
-    K: "k as in kite",
-    L: "l as in leaf",
-    M: "m as in moon",
-    N: "n as in nest",
-    O: "o as in octopus",
-    P: "p as in pig",
-    Q: "q as in queen",
-    R: "r as in rain",
-    S: "s as in sun",
-    T: "t as in tree",
-    U: "u as in umbrella",
-    V: "v as in van",
-    W: "w as in water",
-    X: "x as in fox",
-    Y: "y as in yellow",
-    Z: "z as in zebra",
+  /** Phonics anchors: spoken cue + picture shown with the letter */
+  const LETTER_EXAMPLES = {
+    A: { word: "apple", emoji: "🍎", speak: "a as in apple" },
+    B: { word: "ball", emoji: "⚽", speak: "b as in ball" },
+    C: { word: "cat", emoji: "🐱", speak: "c as in cat" },
+    D: { word: "dog", emoji: "🐶", speak: "d as in dog" },
+    E: { word: "egg", emoji: "🥚", speak: "e as in egg" },
+    F: { word: "fish", emoji: "🐟", speak: "f as in fish" },
+    G: { word: "goat", emoji: "🐐", speak: "g as in goat" },
+    H: { word: "hat", emoji: "🎩", speak: "h as in hat" },
+    I: { word: "igloo", emoji: "🏠", speak: "i as in igloo" },
+    J: { word: "jam", emoji: "🫙", speak: "j as in jam" },
+    K: { word: "kite", emoji: "🪁", speak: "k as in kite" },
+    L: { word: "leaf", emoji: "🍃", speak: "l as in leaf" },
+    M: { word: "moon", emoji: "🌙", speak: "m as in moon" },
+    N: { word: "nest", emoji: "🪺", speak: "n as in nest" },
+    O: { word: "octopus", emoji: "🐙", speak: "o as in octopus" },
+    P: { word: "pig", emoji: "🐷", speak: "p as in pig" },
+    Q: { word: "queen", emoji: "👑", speak: "q as in queen" },
+    R: { word: "rain", emoji: "🌧️", speak: "r as in rain" },
+    S: { word: "sun", emoji: "☀️", speak: "s as in sun" },
+    T: { word: "tree", emoji: "🌳", speak: "t as in tree" },
+    U: { word: "umbrella", emoji: "☂️", speak: "u as in umbrella" },
+    V: { word: "van", emoji: "🚐", speak: "v as in van" },
+    W: { word: "water", emoji: "💧", speak: "w as in water" },
+    X: { word: "fox", emoji: "🦊", speak: "x as in fox" },
+    Y: { word: "yellow", emoji: "💛", speak: "y as in yellow" },
+    Z: { word: "zebra", emoji: "🦓", speak: "z as in zebra" },
   };
+
+  const LETTER_PHONICS = Object.fromEntries(
+    Object.entries(LETTER_EXAMPLES).map(([k, v]) => [k, v.speak])
+  );
 
   const BADGES = [
     { id: "first-star", title: "First Star", need: { stars: 1 } },
@@ -319,6 +465,10 @@
     { id: "times-explorer", title: "Times Explorer", need: { level: "mul-small" } },
     { id: "times-champion", title: "Times Champion", need: { level: "mul-big" } },
     { id: "star-summit", title: "Star Summit", need: { level: "mixed-boss" } },
+    { id: "bond-builder", title: "Bond Builder", need: { level: "bonds-20" } },
+    { id: "fair-sharer", title: "Fair Sharer", need: { level: "fair-share" } },
+    { id: "story-solver", title: "Story Solver", need: { level: "story-sums" } },
+    { id: "galaxy-champ", title: "Galaxy Champ", need: { level: "galaxy-boss" } },
     { id: "letter-buddy", title: "Letter Buddy", need: { level: "abc-say" } },
     { id: "word-sprout", title: "Word Sprout", need: { level: "words-3" } },
     { id: "streak-3", title: "On a Roll", need: { streak: 3 } },
@@ -654,6 +804,297 @@
     ])();
   }
 
+  function makeCompareQuestion() {
+    const style = pick(["bigger", "smaller", "order"]);
+    if (style === "order") {
+      const a = randInt(10, 90);
+      const b = randInt(10, 90);
+      const c = randInt(10, 90);
+      const sorted = [a, b, c].slice().sort((x, y) => x - y);
+      const answer = sorted[1];
+      return {
+        type: "compare",
+        prompt: `Which is the middle number: ${a}, ${b}, ${c}?`,
+        speak: `Of ${a}, ${b}, and ${c}, which number is in the middle when you order them?`,
+        answer,
+        choices: uniqueChoices(answer, [a, b, c, sorted[0] - 1].filter((n) => n >= 0), 4),
+        mnemonic: "Line them up small to big, then pick the middle.",
+      };
+    }
+    let x = randInt(10, 99);
+    let y = randInt(10, 99);
+    if (x === y) y = Math.min(99, x + randInt(1, 9));
+    const answer = style === "bigger" ? Math.max(x, y) : Math.min(x, y);
+    return {
+      type: "compare",
+      prompt: style === "bigger" ? `Which is bigger: ${x} or ${y}?` : `Which is smaller: ${x} or ${y}?`,
+      speak:
+        style === "bigger"
+          ? `Which number is bigger, ${x} or ${y}?`
+          : `Which number is smaller, ${x} or ${y}?`,
+      answer,
+      choices: uniqueChoices(answer, [x, y, Math.abs(x - y), x + 1, y - 1].filter((n) => n >= 0), 4),
+      mnemonic: "Alligator eats the bigger number. Tens first, then ones.",
+    };
+  }
+
+  function makeTripleAddQuestion() {
+    let a = randInt(1, 9);
+    let b = randInt(1, 9);
+    let c = randInt(1, 9);
+    while (a + b + c > 20) {
+      a = randInt(1, 8);
+      b = randInt(1, 8);
+      c = randInt(1, Math.max(1, 20 - a - b));
+    }
+    const answer = a + b + c;
+    const pool = [];
+    for (let i = Math.max(0, answer - 4); i <= answer + 4; i++) pool.push(i);
+    return {
+      type: "triple",
+      prompt: `${a} + ${b} + ${c} = ?`,
+      speak: `What is ${a} plus ${b} plus ${c}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      b,
+      c,
+      mnemonic: "Find a friendly pair that makes ten, then add the last number.",
+    };
+  }
+
+  function makeMissingNumberQuestion() {
+    const style = pick(["add", "sub", "add"]);
+    if (style === "sub") {
+      const whole = randInt(8, 20);
+      const part = randInt(1, whole - 1);
+      const answer = whole - part;
+      const pool = [];
+      for (let i = 0; i <= 20; i++) pool.push(i);
+      return {
+        type: "missing",
+        prompt: `${whole} − ☐ = ${part}`,
+        speak: `${whole} minus what equals ${part}?`,
+        answer,
+        choices: uniqueChoices(answer, pool, 4),
+        a: whole,
+        b: part,
+        mnemonic: "Balance the scale — or count up from the small number.",
+      };
+    }
+    const a = randInt(1, 12);
+    const b = randInt(1, Math.min(12, 20 - a));
+    const sum = a + b;
+    const hideLeft = Math.random() < 0.5;
+    const answer = hideLeft ? a : b;
+    const pool = [];
+    for (let i = 0; i <= 20; i++) pool.push(i);
+    return {
+      type: "missing",
+      prompt: hideLeft ? `☐ + ${b} = ${sum}` : `${a} + ☐ = ${sum}`,
+      speak: hideLeft
+        ? `What plus ${b} equals ${sum}?`
+        : `${a} plus what equals ${sum}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      b,
+      mnemonic: "Think of the fact family, or count up to the total.",
+    };
+  }
+
+  function makeSubBridgeQuestion() {
+    // Force crossing ten: minuend 11–19, subtrahend larger than ones digit
+    const ones = randInt(1, 8);
+    const a = 10 + ones;
+    const b = randInt(ones + 1, Math.min(9, ones + 6));
+    const answer = a - b;
+    const pool = [];
+    for (let i = 0; i <= 20; i++) pool.push(i);
+    return {
+      type: "sub",
+      prompt: `${a} − ${b} = ?`,
+      speak: `What is ${a} minus ${b}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      b,
+      mnemonic: `Hop to ten first: ${a} − ${ones} = 10, then take away ${b - ones} more.`,
+    };
+  }
+
+  function makeBond20Question() {
+    const a = randInt(1, 19);
+    const answer = 20 - a;
+    const style = pick(["partner", "equation"]);
+    const pool = [];
+    for (let i = 1; i <= 20; i++) pool.push(i);
+    if (style === "partner") {
+      return {
+        type: "bond",
+        prompt: `What pairs with ${a} to make 20?`,
+        speak: `What number pairs with ${a} to make twenty?`,
+        answer,
+        choices: uniqueChoices(answer, pool, 4),
+        a,
+        mnemonic: "Mirror to twenty: make a ten, then add the other ten.",
+      };
+    }
+    return {
+      type: "bond",
+      prompt: `${a} + ☐ = 20`,
+      speak: `${a} plus what equals twenty?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      mnemonic: `Bond: ${a} + ${answer} = 20.`,
+    };
+  }
+
+  function makeDivQuestion() {
+    const divisor = pick([2, 2, 3, 4, 5, 5, 10]);
+    const quotient = randInt(2, divisor === 10 ? 5 : 8);
+    const dividend = divisor * quotient;
+    const pool = [quotient, quotient + 1, Math.max(1, quotient - 1), divisor, dividend];
+    return {
+      type: "div",
+      prompt: `${dividend} ÷ ${divisor} = ?`,
+      speak: `Share ${dividend} into ${divisor} equal groups. How many in each group?`,
+      answer: quotient,
+      choices: uniqueChoices(quotient, pool, 4),
+      a: dividend,
+      b: divisor,
+      mnemonic: `Think ${divisor} × ? = ${dividend}. Cookies on plates!`,
+      emoji: "🍪",
+      pictureLabel: "fair share",
+    };
+  }
+
+  function makeHalfDoubleQuestion() {
+    if (Math.random() < 0.5) {
+      const n = randInt(2, 12);
+      const answer = n * 2;
+      const pool = [answer, n, answer + 2, answer - 2, n + 2];
+      return {
+        type: "double",
+        prompt: `Double ${n}`,
+        speak: `What is double ${n}?`,
+        answer,
+        choices: uniqueChoices(answer, pool, 4),
+        a: n,
+        mnemonic: `Double is ×2. Mirror twin of ${n} is ${answer}.`,
+      };
+    }
+    const answer = randInt(2, 12);
+    const n = answer * 2;
+    const pool = [answer, n, answer + 1, Math.max(1, answer - 1), n / 2 + 2];
+    return {
+      type: "half",
+      prompt: `Half of ${n}`,
+      speak: `What is half of ${n}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a: n,
+      mnemonic: `Half folds ${n} into two equal parts of ${answer}.`,
+    };
+  }
+
+  function makeStoryQuestion() {
+    const stories = [
+      () => {
+        const a = randInt(3, 9);
+        const b = randInt(2, 8);
+        const answer = a + b;
+        return {
+          prompt: `🎈 ${a} balloons, get ${b} more. How many now?`,
+          speak: `You have ${a} balloons and get ${b} more. How many balloons now?`,
+          answer,
+          emoji: "🎈",
+          mnemonic: "Get more means add.",
+          op: "add",
+          a,
+          b,
+        };
+      },
+      () => {
+        const a = randInt(8, 16);
+        const b = randInt(2, 7);
+        const answer = a - b;
+        return {
+          prompt: `🍪 ${a} cookies, eat ${b}. How many left?`,
+          speak: `There are ${a} cookies. You eat ${b}. How many are left?`,
+          answer,
+          emoji: "🍪",
+          mnemonic: "Give away or eat means subtract.",
+          op: "sub",
+          a,
+          b,
+        };
+      },
+      () => {
+        const groups = pick([2, 3, 4, 5]);
+        const each = randInt(2, 5);
+        const answer = groups * each;
+        return {
+          prompt: `🚲 ${groups} bikes, ${each} pedals each. Total?`,
+          speak: `${groups} bikes with ${each} pedals each. How many pedals in all?`,
+          answer,
+          emoji: "🚲",
+          mnemonic: "Equal groups means multiply.",
+          op: "mul",
+          a: groups,
+          b: each,
+        };
+      },
+      () => {
+        const divisor = pick([2, 3, 4, 5]);
+        const quotient = randInt(2, 6);
+        const total = divisor * quotient;
+        return {
+          prompt: `🍎 ${total} apples shared by ${divisor}. Each gets?`,
+          speak: `${total} apples shared equally by ${divisor} kids. How many does each get?`,
+          answer: quotient,
+          emoji: "🍎",
+          mnemonic: "Share equally means divide.",
+          op: "div",
+          a: total,
+          b: divisor,
+        };
+      },
+    ];
+    const s = pick(stories)();
+    const pool = [s.answer, s.answer + 1, Math.max(0, s.answer - 1), (s.a || 0) + (s.b || 0), Math.abs((s.a || 1) - (s.b || 0))];
+    return {
+      type: "story",
+      prompt: s.prompt,
+      speak: s.speak,
+      answer: s.answer,
+      choices: uniqueChoices(s.answer, pool, 4),
+      emoji: s.emoji,
+      pictureLabel: "story",
+      mnemonic: s.mnemonic,
+      a: s.a,
+      b: s.b,
+    };
+  }
+
+  function makeGalaxyBossQuestion() {
+    return pick([
+      () => makeAddQuestion(20),
+      () => makeSubQuestion(20),
+      () => makeSubBridgeQuestion(),
+      () => makeTripleAddQuestion(),
+      () => makeMissingNumberQuestion(),
+      () => makeBond20Question(),
+      () => makeMulQuestion(2, 10),
+      () => makeDivQuestion(),
+      () => makeHalfDoubleQuestion(),
+      () => makeCompareQuestion(),
+      () => makeStoryQuestion(),
+      () => makeSkipQuestion(),
+    ])();
+  }
+
   function generateMathQuestion(levelId) {
     switch (levelId) {
       case "count-20":
@@ -676,6 +1117,26 @@
         return makeMulQuestion(6, 10);
       case "mixed-boss":
         return makeBossQuestion();
+      case "compare-order":
+        return makeCompareQuestion();
+      case "triple-add":
+        return makeTripleAddQuestion();
+      case "missing-number":
+        return makeMissingNumberQuestion();
+      case "sub-bridge":
+        return makeSubBridgeQuestion();
+      case "bonds-20":
+        return makeBond20Question();
+      case "mul-mix":
+        return makeMulQuestion(2, 10);
+      case "fair-share":
+        return makeDivQuestion();
+      case "half-double":
+        return makeHalfDoubleQuestion();
+      case "story-sums":
+        return makeStoryQuestion();
+      case "galaxy-boss":
+        return makeGalaxyBossQuestion();
       default:
         return makeAddQuestion(10);
     }
@@ -699,36 +1160,48 @@
 
     if (levelId === "abc-say") {
       const L = letterBag;
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-say",
         prompt: `Tap the letter ${L}`,
-        speak: `Find the letter ${LETTER_SOUNDS[L]}. ${LETTER_PHONICS[L]}.`,
+        speak: `Find the letter ${LETTER_SOUNDS[L]}. ${ex.speak}.`,
         answer: L,
         choices: uniqueChoices(L, letters, nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: `${L} — ${ex.word}`,
+        hint: ex.speak,
       };
     }
     if (levelId === "abc-find") {
       const L = letterBag;
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-find",
         prompt: "Which letter do you hear?",
-        speak: `Listen. ${LETTER_PHONICS[L]}. Tap that letter.`,
+        speak: `Look at the picture. ${ex.speak}. Tap that letter.`,
         answer: L,
         choices: uniqueChoices(L, letters, nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: ex.word,
+        hint: ex.speak,
       };
     }
     if (levelId === "abc-case") {
       const L = pick(letters);
+      const ex = LETTER_EXAMPLES[L];
       return {
         type: "letter-case",
         prompt: `Find the little letter for ${L}`,
-        speak: `This is big ${LETTER_SOUNDS[L]}. Tap little ${LETTER_SOUNDS[L]}.`,
+        speak: `This is big ${LETTER_SOUNDS[L]}, ${ex.speak}. Tap little ${LETTER_SOUNDS[L]}.`,
         answer: L.toLowerCase(),
         displayUpper: L,
         choices: uniqueChoices(L.toLowerCase(), letters.map((x) => x.toLowerCase()), nChoices),
         big: true,
+        emoji: ex.emoji,
+        pictureLabel: `${L}${L.toLowerCase()} — ${ex.word}`,
+        hint: ex.speak,
       };
     }
     if (levelId === "words-2" || levelId === "words-3" || levelId === "words-4") {
@@ -741,6 +1214,7 @@
         speak: `Look at the picture. Find the word ${item.speak}.`,
         answer: item.word,
         emoji: item.emoji,
+        pictureLabel: "",
         hint: item.hint,
         choices: uniqueChoices(item.word, distractors.concat(item.word), nChoices),
         big: false,
@@ -781,6 +1255,7 @@
     LETTER_LEVELS,
     FIRST_WORDS,
     LETTER_SOUNDS,
+    LETTER_EXAMPLES,
     LETTER_PHONICS,
     BADGES,
     PRAISE,
