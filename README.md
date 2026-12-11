@@ -1,15 +1,18 @@
-# reading-trainer
+# Reading Trainer
 
-Initial repository commit. This repo will contain an iPad-first SwiftUI app (with a macOS Catalyst target for testing) that teaches reading to kids ages 4–8.
+Familien-Repo mit zwei Modulen:
 
-This initial commit creates a minimal scaffold in a new branch `scaffold/initial-swiftui` with a small SwiftUI app skeleton (Profile, basic animals game placeholder) that uses AVSpeechSynthesizer for on-device TTS.
+## Reading Trainer (Luma Reads)
 
-Next steps:
-- Create a feature branch and add Swift source files for the basic app skeleton.
-- Expand the scaffold: avatar placeholder, asset pipeline, offline content loading from a local Synology server.
+Offline-first iPad-PWA für Grade‑1 Heart Words und Bildwörter. Liegt unter [`reading-trainer/`](reading-trainer/).
 
-I'll now create the feature branch and push the initial SwiftUI scaffold files into it.
+- iPad installieren: siehe [`reading-trainer/README.md`](reading-trainer/README.md)
+- Lokal: `cd reading-trainer && python3 -m http.server 8080`
+- Deploy: `./reading-trainer/scripts/deploy-gh-pages.sh origin`
 
 ## Family Hub (Kühlschrank)
 
-Für den Samsung Family Hub (RS27T5561SR) liegt unter `family-hub/` eine lokale Anzeige: zufällige Fotos, Nachrichten und Schulnewsletter im Kühlschrank-Browser. Start und Anheften: `family-hub/README.md`.
+Samsung Family Hub (RS27T5561SR): Fotos, Nachrichten, Camarillo-Wetter und Schulnewsletter im Kühlschrank-Browser. Liegt unter [`family-hub/`](family-hub/).
+
+- Start und Anheften: [`family-hub/README.md`](family-hub/README.md)
+- Synology: [`family-hub/SYNOLOGY.md`](family-hub/SYNOLOGY.md)
