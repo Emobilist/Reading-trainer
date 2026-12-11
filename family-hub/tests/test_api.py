@@ -244,9 +244,31 @@ def test_public_info_urls(client, monkeypatch):
     info = client.get("/api/info").get_json()
     assert info["fridge_url"] == "http://emobilist.local:8755/fridge?hub=1"
     assert info["admin_url"] == "http://emobilist.local:8755/"
+    assert info["host_source"] == "env"
+    assert info["stable_fridge_url"] == "http://emobilist.local:8755/fridge?hub=1"
     assert info["version"] == server.APP_VERSION
     assert info["mail_configured"] is False
     assert "bestgrok_url" in info
+
+
+def test_public_info_follows_request_host(client, monkeypatch):
+    monkeypatch.setenv("FAMILY_HUB_PUBLIC_HOST", "auto")
+    monkeypatch.setenv("FAMILY_HUB_PUBLIC_PORT", "8755")
+    info = client.get("/api/info", headers={"Host": "192.168.50.12:8755"}).get_json()
+    assert info["host"] == "192.168.50.12"
+    assert info["port"] == "8755"
+    assert info["host_source"] == "request"
+    assert info["fridge_url"] == "http://192.168.50.12:8755/fridge?hub=1"
+    assert info["stable_fridge_url"] == "http://emobilist.local:8755/fridge?hub=1"
+
+
+def test_public_info_ignores_loopback_host(client, monkeypatch):
+    monkeypatch.delenv("FAMILY_HUB_PUBLIC_HOST", raising=False)
+    monkeypatch.setenv("FAMILY_HUB_PUBLIC_PORT", "8755")
+    info = client.get("/api/info", headers={"Host": "127.0.0.1:8755"}).get_json()
+    assert info["host"] == "emobilist.local"
+    assert info["host_source"] == "default"
+    assert info["fridge_url"] == "http://emobilist.local:8755/fridge?hub=1"
 
 
 def test_library_folder_photos(tmp_path: Path):

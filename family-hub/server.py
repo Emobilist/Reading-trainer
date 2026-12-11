@@ -38,7 +38,8 @@ except ImportError:  # pragma: no cover
 ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 PIN = os.environ.get("FAMILY_HUB_PIN", "").strip()
-APP_VERSION = "24"
+APP_VERSION = "25"
+STABLE_MDNS_HOST = "emobilist.local"
 
 
 class Paths:
@@ -497,17 +498,82 @@ def start_weather_prefetch(app: Flask) -> None:
     threading.Thread(target=run, name="family-hub-weather", daemon=True).start()
 
 
+def _default_public_port() -> str:
+    return (os.environ.get("FAMILY_HUB_PUBLIC_PORT") or os.environ.get("FAMILY_HUB_PORT") or "8755").strip()
+
+
+def _split_host_port(hostport: str, default_port: str) -> tuple[str, str]:
+    value = (hostport or "").strip()
+    if not value:
+        return "", default_port
+    if value.startswith("["):
+        # Rare IPv6 literal — keep as-is without inventing a port split.
+        return value, default_port
+    if value.count(":") == 1:
+        host, _, port = value.partition(":")
+        return host.strip(), (port.strip() or default_port)
+    return value, default_port
+
+
+def _is_loopback_host(host: str) -> bool:
+    name = (host or "").strip().lower()
+    return name in {"", "localhost", "127.0.0.1", "::1"} or name.startswith("127.")
+
+
+def configured_public_host() -> str | None:
+    """Explicit override. Empty / auto / detect → None (use request Host)."""
+    raw = (os.environ.get("FAMILY_HUB_PUBLIC_HOST") or "").strip()
+    if not raw or raw.lower() in {"auto", "detect", "*"}:
+        return None
+    return raw
+
+
+def request_public_host() -> str | None:
+    """Hostname (no port) the client used to reach us."""
+    try:
+        hostport = (request.host or "").strip()
+    except RuntimeError:
+        return None
+    host, _port = _split_host_port(hostport, _default_public_port())
+    if _is_loopback_host(host):
+        return None
+    return host or None
+
+
+def resolve_public_endpoint() -> tuple[str, str, str]:
+    """Return (host, port, source) where source is env | request | default."""
+    port = _default_public_port()
+    configured = configured_public_host()
+    if configured:
+        host, port_from_env = _split_host_port(configured, port)
+        return host, port_from_env, "env"
+    from_request = request_public_host()
+    if from_request:
+        try:
+            _, req_port = _split_host_port((request.host or "").strip(), port)
+        except RuntimeError:
+            req_port = port
+        return from_request, req_port, "request"
+    return STABLE_MDNS_HOST, port, "default"
+
+
 def public_urls() -> dict[str, Any]:
-    host = (os.environ.get("FAMILY_HUB_PUBLIC_HOST") or "emobilist.local").strip()
-    port = (os.environ.get("FAMILY_HUB_PUBLIC_PORT") or os.environ.get("FAMILY_HUB_PORT") or "8755").strip()
+    host, port, source = resolve_public_endpoint()
     origin = "http://%s:%s" % (host, port)
+    stable_origin = "http://%s:%s" % (STABLE_MDNS_HOST, port)
     library_ok = bool(Paths.library and Paths.library.exists() and Paths.library.is_dir())
     return {
         "host": host,
+        "port": port,
+        "host_source": source,
         "origin": origin,
         "admin_url": origin + "/",
         "fridge_url": origin + "/fridge?hub=1",
         "bestgrok_url": origin + "/bestgrok",
+        "stable_host": STABLE_MDNS_HOST,
+        "stable_origin": stable_origin,
+        "stable_admin_url": stable_origin + "/",
+        "stable_fridge_url": stable_origin + "/fridge?hub=1",
         "version": APP_VERSION,
         "mail_configured": bool(mail_inbox.imap_settings()),
         "library_ok": library_ok,

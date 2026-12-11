@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>v24 · Kühlschrank-Wand</title>
+  <title>v25 · Kühlschrank-Wand</title>
   <meta http-equiv="Cache-Control" content="no-store">
-  <link rel="stylesheet" href="/static/css/admin.css?v=24">
+  <link rel="stylesheet" href="/static/css/admin.css?v=25">
 </head>
 <body>
-  <p class="version-banner" id="app-version" data-html-version="24">Version 24 · Formatfüllend, Zoom 0,5</p>
+  <p class="version-banner" id="app-version" data-html-version="25">Version 25 · Dynamische Adresse</p>
   <main>
     <header>
       <p class="kicker">Samsung Family Hub</p>
@@ -20,10 +20,12 @@
       <h2>Am Kühlschrank öffnen</h2>
       <ol>
         <li>Family Hub: <strong>Apps → Internet</strong></li>
-        <li>Diese Adresse eingeben:</li>
+        <li>Diese Adresse eingeben (aktualisiert sich mit dem aktuellen WLAN):</li>
       </ol>
-      <p class="url" id="fridge-url">http://192.168.1.20:8755/fridge?hub=1</p>
-      <p class="fine">Handy-Steuerung: <span id="admin-url">http://192.168.1.20:8755/</span>. Am Display links tippen oder nach rechts wischen: zurück. Rechts tippen oder nach links wischen: weiter. Oben rechts: <strong>Läuft</strong> oder <strong>Pause</strong>. Nachricht zur Seite wischen: weg.</p>
+      <p class="url" id="fridge-url">http://emobilist.local:8755/fridge?hub=1</p>
+      <p class="fine">Stabiler Name (überlebt IP-Wechsel, wenn der Kühlschrank <span class="mono">.local</span> kann): <span id="stable-fridge-url">http://emobilist.local:8755/fridge?hub=1</span></p>
+      <p class="fine">Handy-Steuerung: <span id="admin-url">http://emobilist.local:8755/</span>. Am Display links tippen oder nach rechts wischen: zurück. Rechts tippen oder nach links wischen: weiter. Oben rechts: <strong>Läuft</strong> oder <strong>Pause</strong>. Nachricht zur Seite wischen: weg.</p>
+      <p class="fine" id="host-hint">Tipp: Am Router eine DHCP-Reservierung für die NAS setzen. Am Kühlschrank am besten den stabilen Namen anheften.</p>
     </section>
 
     <section class="card" id="fotos">
@@ -32,7 +34,7 @@
       <a class="btn-link" id="smb-open" href="/bestgrok">BestGrok-Fotos ansehen</a>
       <button type="button" class="ghost" id="smb-copy">Finder-Pfad kopieren</button>
       <p class="url" id="smb-url">smb://shalimar._smb._tcp.local/photo/BestGrok</p>
-      <p class="fine">Der rote Knopf öffnet die Fotos <strong>im Browser</strong>. Am Mac Finder: Gehe zu → Server verbinden. Fallback: <span class="mono">smb://192.168.1.20/photo/BestGrok</span></p>
+      <p class="fine">Der rote Knopf öffnet die Fotos <strong>im Browser</strong>. Am Mac Finder: Gehe zu → Server verbinden. Fallback: <span class="mono" id="smb-ip-fallback">smb://emobilist.local/photo/BestGrok</span></p>
       <p class="status" id="smb-status"></p>
       <form id="photo-form" novalidate>
       <label class="drop" id="photo-drop">
@@ -69,6 +71,6 @@
       </form>
     </section>
   </main>
-  <script src="/static/js/admin.js?v=24"></script>
+  <script src="/static/js/admin.js?v=25"></script>
 </body>
 </html>

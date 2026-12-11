@@ -15,7 +15,7 @@
         }
       }
       if (!info.library_ok) {
-        statusEl.textContent = "Der Ordner BestGrok ist im Container nicht eingehängt. In der Compose-Datei braucht es die Zeile /volume1/photo/bestgrok:/library:ro, danach einmal Erstellen. Bis dahin: am Mac Finder → Server verbinden → smb://192.168.1.20/photo/BestGrok";
+        statusEl.textContent = "Der Ordner BestGrok ist im Container nicht eingehängt. In der Compose-Datei braucht es die Zeile /volume1/photo/bestgrok:/library:ro, danach einmal Erstellen. Bis dahin: am Mac Finder → Server verbinden → smb://emobilist.local/photo/BestGrok";
         return;
       }
       if (!lib.length) {
