@@ -11,6 +11,18 @@
 })(typeof self !== "undefined" ? self : this, function () {
   "use strict";
 
+  const PACKS = (function () {
+    if (typeof require === "function") {
+      try {
+        return require("./levelpacks.js");
+      } catch (e) {
+        /* browser path */
+      }
+    }
+    if (typeof self !== "undefined" && self.WMLevelPacks) return self.WMLevelPacks;
+    return { extraMath: [], extraLetter: [], extraWords: {} };
+  })();
+
   const MATH_LEVELS = [
     {
       id: "count-20",
@@ -294,6 +306,9 @@
       },
     },
   ];
+  (PACKS.extraMath || []).forEach(function (lvl) {
+    MATH_LEVELS.push(lvl);
+  });
 
   const LETTER_LEVELS = [
     {
@@ -357,6 +372,9 @@
       tip: "Look at the picture, hear the word, find the matching word.",
     },
   ];
+  (PACKS.extraLetter || []).forEach(function (lvl) {
+    LETTER_LEVELS.push(lvl);
+  });
 
   const FIRST_WORDS = {
     2: [
@@ -1137,9 +1155,360 @@
         return makeStoryQuestion();
       case "galaxy-boss":
         return makeGalaxyBossQuestion();
-      default:
+      default: {
+        const lvl = MATH_LEVELS.find(function (l) {
+          return l.id === levelId;
+        });
+        if (lvl && lvl.gen) return runMathGen(lvl.gen, lvl.genOpts || {});
         return makeAddQuestion(10);
+      }
     }
+  }
+
+  function runMathGen(gen, opts) {
+    switch (gen) {
+      case "add":
+        return makeAddQuestion(opts.maxSum || 20);
+      case "sub":
+        return makeSubQuestion(opts.max || 20);
+      case "round10":
+        return makeRound10Question();
+      case "pattern":
+        return makePatternQuestion();
+      case "twodigitAdd":
+        return makeTwoDigitAddQuestion();
+      case "twodigitSub":
+        return makeTwoDigitSubQuestion();
+      case "bond100":
+        return makeBond100Question();
+      case "mulFocus":
+        return makeMulFocusQuestion(opts.factor || 3);
+      case "divMix":
+        return makeDivMixQuestion();
+      case "array":
+        return makeArrayQuestion();
+      case "trueFalse":
+        return makeTrueFalseQuestion();
+      case "money":
+        return makeMoneyQuestion();
+      case "clock":
+        return makeClockQuestion();
+      case "halfDouble":
+        return makeHalfDoubleQuestion();
+      case "story":
+        return makeStoryQuestion();
+      case "missingHard":
+        return makeMissingHardQuestion();
+      case "skip34":
+        return makeSkip34Question();
+      case "compare":
+        return makeCompareQuestion();
+      case "tripleHard":
+        return makeTripleHardQuestion();
+      case "mixAddSub":
+        return pick([() => makeAddQuestion(30), () => makeSubQuestion(30)])();
+      case "mixMulDiv":
+        return pick([() => makeMulQuestion(2, 10), () => makeDivMixQuestion()])();
+      case "mixAll":
+        return pick([
+          () => makeAddQuestion(20),
+          () => makeSubQuestion(20),
+          () => makeMulQuestion(2, 9),
+          () => makeDivQuestion(),
+        ])();
+      case "estimate":
+        return makeEstimateQuestion();
+      case "balance":
+        return makeBalanceQuestion();
+      case "seqBoss":
+        return pick([() => makePatternQuestion(), () => makeSkipQuestion(), () => makeSkip34Question()])();
+      case "fluency":
+        return pick([
+          () => makeAddQuestion(20),
+          () => makeMulQuestion(1, 5),
+          () => makeBond20Question(),
+          () => makeHalfDoubleQuestion(),
+        ])();
+      case "storyBoss":
+        return makeStoryQuestion();
+      case "placePro":
+        return makeNumberQuestion(100);
+      case "galaxy":
+        return makeGalaxyBossQuestion();
+      default:
+        return makeAddQuestion(20);
+    }
+  }
+
+  function makeRound10Question() {
+    const n = randInt(11, 94);
+    const ones = n % 10;
+    const answer = ones >= 5 ? n - ones + 10 : n - ones;
+    const pool = [answer, answer + 10, answer - 10, n, n + 1].filter((x) => x >= 0);
+    return {
+      type: "round",
+      prompt: `Round ${n} to the nearest ten`,
+      speak: `Round ${n} to the nearest ten.`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      mnemonic: ones >= 5 ? "5 or more — climb up." : "4 or less — slide down.",
+    };
+  }
+
+  function makePatternQuestion() {
+    const step = pick([2, 3, 4, 5, 10]);
+    const start = randInt(1, 12);
+    const seq = [start, start + step, start + 2 * step, start + 3 * step];
+    const answer = start + 4 * step;
+    const pool = [answer, answer + step, answer - step, answer + 1];
+    return {
+      type: "pattern",
+      prompt: `${seq.join(", ")}, ?`,
+      speak: `What comes next: ${seq.join(", ")}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      mnemonic: `Hops of ${step}.`,
+    };
+  }
+
+  function makeTwoDigitAddQuestion() {
+    const a = randInt(10, 40);
+    const b = randInt(1, 9);
+    const answer = a + b;
+    const pool = [];
+    for (let i = answer - 3; i <= answer + 3; i++) if (i >= 0) pool.push(i);
+    return {
+      type: "add",
+      prompt: `${a} + ${b} = ?`,
+      speak: `What is ${a} plus ${b}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      b,
+      mnemonic: "Add ones first — trade a ten if you need to.",
+    };
+  }
+
+  function makeTwoDigitSubQuestion() {
+    const a = randInt(15, 45);
+    const b = randInt(1, 9);
+    const answer = a - b;
+    const pool = [];
+    for (let i = answer - 3; i <= answer + 3; i++) if (i >= 0) pool.push(i);
+    return {
+      type: "sub",
+      prompt: `${a} − ${b} = ?`,
+      speak: `What is ${a} minus ${b}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a,
+      b,
+      mnemonic: "If ones are too small, borrow a ten.",
+    };
+  }
+
+  function makeBond100Question() {
+    const a = pick([10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90]);
+    const answer = 100 - a;
+    return {
+      type: "bond",
+      prompt: `${a} + ☐ = 100`,
+      speak: `${a} plus what equals one hundred?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, a, 100 - a + 10, Math.abs(100 - a - 10)], 4),
+      a,
+      mnemonic: `Bond to 100: ${a} + ${answer}.`,
+    };
+  }
+
+  function makeMulFocusQuestion(factor) {
+    const b = randInt(1, 10);
+    const answer = factor * b;
+    const pool = [answer, factor * Math.max(1, b - 1), factor * Math.min(10, b + 1), answer + factor, b];
+    return {
+      type: "mul",
+      prompt: `${factor} × ${b} = ?`,
+      speak: `What is ${factor} times ${b}?`,
+      answer,
+      choices: uniqueChoices(answer, pool, 4),
+      a: factor,
+      b,
+      mnemonic: mulMnemonic(factor, b, answer),
+    };
+  }
+
+  function makeDivMixQuestion() {
+    const divisor = pick([2, 3, 4, 5, 6, 8, 10]);
+    const quotient = randInt(2, 9);
+    const dividend = divisor * quotient;
+    return {
+      type: "div",
+      prompt: `${dividend} ÷ ${divisor} = ?`,
+      speak: `What is ${dividend} divided by ${divisor}?`,
+      answer: quotient,
+      choices: uniqueChoices(quotient, [quotient, quotient + 1, Math.max(1, quotient - 1), divisor], 4),
+      a: dividend,
+      b: divisor,
+      mnemonic: `${divisor} × ? = ${dividend}`,
+      emoji: "🍪",
+    };
+  }
+
+  function makeArrayQuestion() {
+    const rows = randInt(2, 5);
+    const cols = randInt(2, 6);
+    const answer = rows * cols;
+    return {
+      type: "mul",
+      prompt: `${rows} rows of ${cols} = ?`,
+      speak: `${rows} rows with ${cols} in each row. How many altogether?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, rows + cols, rows * (cols - 1), (rows + 1) * cols], 4),
+      a: rows,
+      b: cols,
+      mnemonic: "Rows times columns.",
+      emoji: "🌱",
+      pictureLabel: "array garden",
+    };
+  }
+
+  function makeTrueFalseQuestion() {
+    const a = randInt(2, 9);
+    const b = randInt(2, 9);
+    const correct = a * b;
+    const shown = Math.random() < 0.5 ? correct : correct + pick([1, 2, -1, a]);
+    const isTrue = shown === correct;
+    if (isTrue) {
+      return {
+        type: "truefalse",
+        prompt: `Is ${a} × ${b} = ${shown} true?`,
+        speak: `Is ${a} times ${b} equals ${shown} true? Tap yes or no — wait, pick the answer ${shown} if true, or the real product if false.`,
+        answer: shown,
+        choices: uniqueChoices(shown, [shown, correct + 1, a + b, correct - 1], 4),
+        mnemonic: "Check both sides.",
+      };
+    }
+    return {
+      type: "truefalse",
+      prompt: `${a} × ${b} ≠ ${shown}. Real answer?`,
+      speak: `${a} times ${b} is not ${shown}. What is the real answer?`,
+      answer: correct,
+      choices: uniqueChoices(correct, [correct, shown, a + b, correct + a], 4),
+      a,
+      b,
+      mnemonic: mulMnemonic(a, b, correct),
+    };
+  }
+
+  function makeMoneyQuestion() {
+    const dimes = randInt(0, 5);
+    const nickels = randInt(0, 4);
+    const answer = dimes * 10 + nickels * 5;
+    return {
+      type: "money",
+      prompt: `${dimes} dimes + ${nickels} nickels = ?¢`,
+      speak: `${dimes} dimes and ${nickels} nickels. How many cents?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, dimes * 10, nickels * 5, answer + 5, answer - 5].filter((n) => n >= 0), 4),
+      mnemonic: "Dime = 10¢, nickel = 5¢.",
+      emoji: "🪙",
+    };
+  }
+
+  function makeClockQuestion() {
+    const h = randInt(1, 12);
+    return {
+      type: "clock",
+      prompt: `Short hand on ${h}. Time?`,
+      speak: `The short hand points to ${h}. What time is it?`,
+      answer: h,
+      choices: uniqueChoices(h, [h, (h % 12) + 1, h === 1 ? 12 : h - 1, 6], 4),
+      mnemonic: `${h} o'clock.`,
+      emoji: "🕒",
+      pictureLabel: `${h}:00`,
+    };
+  }
+
+  function makeMissingHardQuestion() {
+    const whole = randInt(12, 30);
+    const part = randInt(3, Math.min(12, whole - 2));
+    const answer = whole - part;
+    return {
+      type: "missing",
+      prompt: `☐ − ${part} = ${answer}`,
+      speak: `What number minus ${part} equals ${answer}?`,
+      answer: whole,
+      choices: uniqueChoices(whole, [whole, answer, part, whole + 2, whole - 2], 4),
+      mnemonic: "Add to undo subtract.",
+    };
+  }
+
+  function makeSkip34Question() {
+    const kind = pick([3, 4]);
+    const steps = randInt(3, 8);
+    const answer = kind * steps;
+    const seq = [];
+    for (let i = 1; i < steps; i++) seq.push(kind * i);
+    return {
+      type: "skip",
+      prompt: `Count by ${kind}s: ${seq.join(", ")}, ?`,
+      speak: `Count by ${kind}s. What comes next after ${seq.join(", ")}?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, answer + kind, answer - kind, answer + 1], 4),
+      kind,
+    };
+  }
+
+  function makeTripleHardQuestion() {
+    let a = randInt(2, 12);
+    let b = randInt(2, 12);
+    let c = randInt(2, 12);
+    while (a + b + c > 30) {
+      a = randInt(2, 10);
+      b = randInt(2, 10);
+      c = randInt(2, Math.max(2, 30 - a - b));
+    }
+    const answer = a + b + c;
+    return {
+      type: "triple",
+      prompt: `${a} + ${b} + ${c} = ?`,
+      speak: `What is ${a} plus ${b} plus ${c}?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, answer + 1, answer - 1, a + b], 4),
+      a,
+      b,
+      c,
+      mnemonic: "Make a ten or twenty first.",
+    };
+  }
+
+  function makeEstimateQuestion() {
+    const a = randInt(12, 48);
+    const b = randInt(3, 9);
+    const exact = a + b;
+    const answer = Math.round(exact / 10) * 10;
+    return {
+      type: "estimate",
+      prompt: `About ${a} + ${b}? (nearest ten)`,
+      speak: `About how many is ${a} plus ${b}, to the nearest ten?`,
+      answer,
+      choices: uniqueChoices(answer, [answer, answer + 10, Math.max(0, answer - 10), exact], 4),
+      mnemonic: "Round, then add roughly.",
+    };
+  }
+
+  function makeBalanceQuestion() {
+    const a = randInt(4, 15);
+    const b = randInt(4, 15);
+    const sum = a + b;
+    return {
+      type: "missing",
+      prompt: `${a} + ${b} = ☐ + ${b}`,
+      speak: `${a} plus ${b} equals what plus ${b}?`,
+      answer: a,
+      choices: uniqueChoices(a, [a, b, sum, a + 1], 4),
+      mnemonic: "Same weight on both sides — the boxes match.",
+    };
   }
 
   function alphabet() {
@@ -1206,20 +1575,160 @@
     }
     if (levelId === "words-2" || levelId === "words-3" || levelId === "words-4") {
       const len = levelId === "words-2" ? 2 : levelId === "words-3" ? 3 : 4;
-      const item = pick(FIRST_WORDS[len]);
-      const distractors = FIRST_WORDS[len].map((w) => w.word).filter((w) => w !== item.word);
+      return makeWordFromList(FIRST_WORDS[len], nChoices);
+    }
+
+    const lvl = LETTER_LEVELS.find(function (l) {
+      return l.id === levelId;
+    });
+    if (lvl && lvl.gen) return runLetterGen(lvl, nChoices);
+    return generateLetterQuestion("abc-say");
+  }
+
+  function allExtraWordLists() {
+    const lists = [];
+    Object.keys(PACKS.extraWords || {}).forEach(function (k) {
+      lists.push(PACKS.extraWords[k]);
+    });
+    lists.push(FIRST_WORDS[2], FIRST_WORDS[3], FIRST_WORDS[4]);
+    return lists;
+  }
+
+  function makeWordFromList(list, nChoices) {
+    const item = pick(list);
+    const distractors = list.map(function (w) {
+      return w.word;
+    }).filter(function (w) {
+      return w !== item.word;
+    });
+    return {
+      type: "word",
+      prompt: "Which word matches the picture?",
+      speak: `Look at the picture. Find the word ${item.speak}.`,
+      answer: item.word,
+      emoji: item.emoji,
+      pictureLabel: "",
+      hint: item.hint,
+      choices: uniqueChoices(item.word, distractors.concat(item.word), nChoices),
+      big: false,
+    };
+  }
+
+  function runLetterGen(lvl, nChoices) {
+    const letters = alphabet();
+    if (lvl.gen === "letterFocus" || lvl.gen === "letterBoss" || lvl.gen === "letterLegend") {
+      const L = lvl.focusLetter || pick(letters);
+      const ex = LETTER_EXAMPLES[L];
+      const mode = lvl.gen === "letterLegend" ? pick(["say", "find", "case"]) : pick(["say", "find"]);
+      if (mode === "case") {
+        return {
+          type: "letter-case",
+          prompt: `Find the little letter for ${L}`,
+          speak: `Big ${LETTER_SOUNDS[L]}, ${ex.speak}. Tap little ${LETTER_SOUNDS[L]}.`,
+          answer: L.toLowerCase(),
+          displayUpper: L,
+          choices: uniqueChoices(L.toLowerCase(), letters.map(function (x) {
+            return x.toLowerCase();
+          }), nChoices),
+          big: true,
+          emoji: ex.emoji,
+          pictureLabel: `${L} — ${ex.word}`,
+          hint: ex.speak,
+        };
+      }
+      if (mode === "find") {
+        return {
+          type: "letter-find",
+          prompt: "Which letter matches the picture?",
+          speak: `Look at the picture. ${ex.speak}. Tap the letter.`,
+          answer: L,
+          choices: uniqueChoices(L, letters, nChoices),
+          big: true,
+          emoji: ex.emoji,
+          pictureLabel: ex.word,
+          hint: ex.speak,
+        };
+      }
+      return {
+        type: "letter-say",
+        prompt: `Tap the letter ${L}`,
+        speak: `Find ${LETTER_SOUNDS[L]}. ${ex.speak}.`,
+        answer: L,
+        choices: uniqueChoices(L, letters, nChoices),
+        big: true,
+        emoji: ex.emoji,
+        pictureLabel: `${L} — ${ex.word}`,
+        hint: ex.speak,
+      };
+    }
+
+    if (lvl.gen === "wordPack" || lvl.gen === "wordBoss") {
+      const packName = lvl.wordPack || pick(Object.keys(PACKS.extraWords || { mix: 1 }));
+      const list = (PACKS.extraWords && PACKS.extraWords[packName]) || FIRST_WORDS[3];
+      return makeWordFromList(list, nChoices);
+    }
+
+    if (lvl.gen === "rhyme") {
+      const list = pick(allExtraWordLists().filter(function (l) {
+        return l.length >= 3;
+      }));
+      const item = pick(list);
+      const rhymeEnd = item.word.slice(-2);
+      const rhymes = list.filter(function (w) {
+        return w.word.slice(-2) === rhymeEnd;
+      });
+      const answer = pick(rhymes).word;
+      const distractors = [].concat.apply(
+        [],
+        allExtraWordLists().map(function (l) {
+          return l.map(function (w) {
+            return w.word;
+          });
+        })
+      ).filter(function (w) {
+        return w.slice(-2) !== rhymeEnd;
+      });
+      const target = list.find(function (w) {
+        return w.word === answer;
+      }) || item;
       return {
         type: "word",
-        prompt: "Which word matches the picture?",
-        speak: `Look at the picture. Find the word ${item.speak}.`,
-        answer: item.word,
-        emoji: item.emoji,
-        pictureLabel: "",
-        hint: item.hint,
-        choices: uniqueChoices(item.word, distractors.concat(item.word), nChoices),
+        prompt: `Which word rhymes with ${item.word}?`,
+        speak: `Which word rhymes with ${item.speak}?`,
+        answer,
+        emoji: target.emoji || item.emoji,
+        pictureLabel: `rhyme: ${item.word}`,
+        hint: "Same ending sound",
+        choices: uniqueChoices(answer, distractors.concat(answer), nChoices),
         big: false,
       };
     }
+
+    if (lvl.gen === "soundEdge") {
+      const list = pick([FIRST_WORDS[3], FIRST_WORDS[4], PACKS.extraWords.animals, PACKS.extraWords.nature]);
+      const item = pick(list.filter(Boolean).length ? list : FIRST_WORDS[3]);
+      const mode = (lvl.genOpts && lvl.genOpts.mode) || "start";
+      const ch = mode === "end" ? item.word.slice(-1).toUpperCase() : item.word[0].toUpperCase();
+      return {
+        type: "letter-find",
+        prompt: mode === "end" ? `Last letter in ${item.word}?` : `First letter in ${item.word}?`,
+        speak:
+          mode === "end"
+            ? `What letter ends the word ${item.speak}?`
+            : `What letter starts the word ${item.speak}?`,
+        answer: ch,
+        choices: uniqueChoices(ch, alphabet(), nChoices),
+        big: true,
+        emoji: item.emoji,
+        pictureLabel: item.word,
+        hint: mode === "end" ? "ending sound" : "starting sound",
+      };
+    }
+
+    if (lvl.gen === "blend") {
+      return makeWordFromList(FIRST_WORDS[3], nChoices);
+    }
+
     return generateLetterQuestion("abc-say");
   }
 

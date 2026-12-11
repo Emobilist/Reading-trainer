@@ -89,7 +89,9 @@ function checkQuestionQuality(q, level) {
   if (q.type === "sub" && q.answer !== q.a - q.b) issues.push("Sub math wrong");
   if (q.type === "mul" && q.answer !== q.a * q.b) issues.push("Mul math wrong");
   if (q.type === "div" && q.a / q.b !== q.answer) issues.push("Div math wrong");
-  if (q.type === "bond" && q.a + q.answer !== 20) issues.push("Bond math wrong");
+  if (q.type === "bond" && q.a + q.answer !== 20 && q.a + q.answer !== 100) {
+    issues.push("Bond math wrong");
+  }
   if ((level.id.startsWith("mul") || level.id === "mul-mix") && !q.mnemonic) {
     issues.push("Mul missing mnemonic hook");
   }
@@ -280,12 +282,13 @@ function pedagogyAudit() {
     "story-sums",
     "galaxy-boss",
   ];
-  if (JSON.stringify(order) !== JSON.stringify(expected)) {
-    REPORT.bugs.push("Math level order diverges from pedagogy path");
+  if (order.slice(0, expected.length).join() !== expected.join()) {
+    REPORT.bugs.push("Math level order diverges from pedagogy path (core 20)");
   } else {
-    REPORT.suggestions.push("Pedagogy order OK: path 1 through Star Summit, then World 2 to Galaxy Boss");
+    REPORT.suggestions.push("Core pedagogy OK; extended path to 59 levels");
   }
-  if (C.MATH_LEVELS.length < 20) REPORT.bugs.push("Expected at least 20 math levels");
+  if (C.MATH_LEVELS.length !== 59) REPORT.bugs.push(`Expected 59 math levels, got ${C.MATH_LEVELS.length}`);
+  if (C.LETTER_LEVELS.length !== 59) REPORT.bugs.push(`Expected 59 letter levels, got ${C.LETTER_LEVELS.length}`);
 
   const tricks = C.MATH_LEVELS.filter((l) => l.trick).map((l) => l.trick.title);
   if (tricks.length < 8) REPORT.suggestions.push("Add more Merktricks to early levels");

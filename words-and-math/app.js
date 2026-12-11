@@ -129,8 +129,8 @@
     els.levelsTitle.textContent = state.mode === "math" ? "Math path" : "Letters path";
     els.levelsSub.textContent =
       state.mode === "math"
-        ? "20 levels — from numbers to times tables, stories, and Galaxy Boss."
-        : "Built for four-year-olds: big letters, sounds, then tiny words.";
+        ? `${C.MATH_LEVELS.length} levels — numbers to Galaxy Boss and beyond.`
+        : `${C.LETTER_LEVELS.length} levels — letters, pictures, words, and bosses for age 4.`;
 
     els.levelList.innerHTML = list
       .map((lvl, i) => {
@@ -363,6 +363,125 @@
     else if (window.speechSynthesis) window.speechSynthesis.cancel();
   }
 
+  let audioCtx = null;
+  function getAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      audioCtx = new AC();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }
+
+  function playTone(freq, start, dur, type, gainVal) {
+    const ctx = getAudio();
+    if (!ctx) return;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || "triangle";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime + start);
+    gain.gain.exponentialRampToValueAtTime(gainVal || 0.18, ctx.currentTime + start + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + start + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(ctx.currentTime + start);
+    osc.stop(ctx.currentTime + start + dur + 0.02);
+  }
+
+  function playStatsFanfare(kind) {
+    // Ascending celebration + crackle “whoosh”
+    const base = kind === "streak" ? 220 : 330;
+    playTone(base, 0, 0.15, "square", 0.12);
+    playTone(base * 1.25, 0.12, 0.15, "square", 0.14);
+    playTone(base * 1.5, 0.24, 0.18, "triangle", 0.16);
+    playTone(base * 2, 0.38, 0.28, "sawtooth", 0.1);
+    playTone(base * 2.5, 0.55, 0.35, "triangle", 0.12);
+    // Noise-ish sparkles via short high beeps
+    for (let i = 0; i < 8; i++) {
+      playTone(800 + i * 90 + Math.random() * 120, 0.2 + i * 0.07, 0.08, "sine", 0.05);
+    }
+  }
+
+  function openRename() {
+    els.renameInput.value = state.progress.name || "";
+    els.renameOverlay.classList.add("show");
+    setTimeout(() => els.renameInput.focus(), 50);
+  }
+
+  function saveRename() {
+    const name = (els.renameInput.value || "").trim();
+    if (!name) {
+      els.renameInput.focus();
+      speak("Please type a name.");
+      return;
+    }
+    state.progress.name = name.slice(0, 24);
+    saveProgress();
+    els.renameOverlay.classList.remove("show");
+    if (els.nameInput) els.nameInput.value = state.progress.name;
+    updateChrome();
+    renderHub();
+    speak(`Okay! Your name is ${state.progress.name}.`);
+  }
+
+  function showStatsFx(kind) {
+    const p = state.progress;
+    const isStars = kind === "stars";
+    const target = isStars ? p.totalStars : p.currentStreak;
+    const bestNote = !isStars && p.bestStreak ? ` Best: ${p.bestStreak}` : "";
+    els.fxEmoji.textContent = isStars ? "⭐" : "🔥";
+    els.fxLabel.textContent = isStars ? "Total Stars" : "Hot Streak";
+    els.fxCount.textContent = "0";
+    els.fxFlames.innerHTML = "";
+    els.fxBurst.innerHTML = "";
+    els.statsFx.classList.add("show");
+    playStatsFanfare(kind);
+    speak(isStars ? `You have ${target} stars!` : `Streak ${target}!${bestNote}`);
+
+    // Flame particles
+    for (let i = 0; i < 14; i++) {
+      const f = document.createElement("span");
+      f.className = "fx-flame";
+      f.textContent = isStars ? pickFireEmoji(true) : pickFireEmoji(false);
+      f.style.left = `${8 + Math.random() * 84}%`;
+      f.style.animationDelay = `${Math.random() * 0.5}s`;
+      els.fxFlames.appendChild(f);
+    }
+    // Burst sparks
+    for (let i = 0; i < 16; i++) {
+      const s = document.createElement("span");
+      const angle = (Math.PI * 2 * i) / 16;
+      s.style.setProperty("--dx", `${Math.cos(angle) * (80 + Math.random() * 70)}px`);
+      s.style.setProperty("--dy", `${Math.sin(angle) * (60 + Math.random() * 80)}px`);
+      s.textContent = isStars ? "✦" : "🔥";
+      els.fxBurst.appendChild(s);
+    }
+
+    const duration = Math.min(1600, 400 + target * 40);
+    const start = performance.now();
+    function tick(now) {
+      const t = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      els.fxCount.textContent = String(Math.round(eased * target));
+      if (t < 1) requestAnimationFrame(tick);
+      else {
+        els.fxCount.textContent = String(target);
+        setTimeout(() => els.statsFx.classList.remove("show"), 1100);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  function pickFireEmoji(stars) {
+    return stars ? pick(["⭐", "✨", "🌟", "💫"]) : pick(["🔥", "💥", "⚡", "🧡"]);
+  }
+
+  function pick(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
   function bind() {
     els.nameInput = $("nameInput");
     els.startBtn = $("startBtn");
@@ -389,11 +508,28 @@
     els.modalTitle = $("modalTitle");
     els.modalBody = $("modalBody");
     els.voiceBtn = $("voiceBtn");
+    els.renameOverlay = $("renameOverlay");
+    els.renameInput = $("renameInput");
+    els.statsFx = $("statsFx");
+    els.fxFlames = $("fxFlames");
+    els.fxEmoji = $("fxEmoji");
+    els.fxLabel = $("fxLabel");
+    els.fxCount = $("fxCount");
+    els.fxBurst = $("fxBurst");
 
     els.startBtn.addEventListener("click", startApp);
     els.nameInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") startApp();
     });
+    $("playerNameBtn").addEventListener("click", openRename);
+    $("renameSave").addEventListener("click", saveRename);
+    $("renameCancel").addEventListener("click", () => els.renameOverlay.classList.remove("show"));
+    els.renameInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") saveRename();
+    });
+    els.starCount.addEventListener("click", () => showStatsFx("stars"));
+    els.streakCount.addEventListener("click", () => showStatsFx("streak"));
+    els.statsFx.addEventListener("click", () => els.statsFx.classList.remove("show"));
     $("mathModeBtn").addEventListener("click", () => openMode("math"));
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
     $("backHubBtn").addEventListener("click", () => {
