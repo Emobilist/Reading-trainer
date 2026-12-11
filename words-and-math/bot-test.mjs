@@ -43,6 +43,20 @@ function kidThinks(question, skill) {
     else if (lo <= 5) pCorrect = 0.6;
     else if (lo === 9) pCorrect = 0.45; // needs the finger trick taught
     else pCorrect = 0.38;
+  } else if (question.type === "triple") {
+    pCorrect = answer <= 15 ? 0.7 : 0.55;
+  } else if (question.type === "missing" || question.type === "bond") {
+    pCorrect = 0.58;
+  } else if (question.type === "div") {
+    pCorrect = question.b === 2 || question.b === 5 || question.b === 10 ? 0.72 : 0.5;
+  } else if (question.type === "double") {
+    pCorrect = 0.8;
+  } else if (question.type === "half") {
+    pCorrect = 0.68;
+  } else if (question.type === "compare") {
+    pCorrect = 0.75;
+  } else if (question.type === "story") {
+    pCorrect = 0.6;
   }
 
   // Skill grows a little with exposure
@@ -71,10 +85,16 @@ function checkQuestionQuality(q, level) {
     const valid = q.answer === q.a + q.b || q.answer === q.b || q.answer === q.a;
     if (!valid) issues.push("Add math wrong");
   }
+  if (q.type === "triple" && q.answer !== q.a + q.b + q.c) issues.push("Triple add math wrong");
   if (q.type === "sub" && q.answer !== q.a - q.b) issues.push("Sub math wrong");
   if (q.type === "mul" && q.answer !== q.a * q.b) issues.push("Mul math wrong");
-  if (level.id.startsWith("mul") && !q.mnemonic) issues.push("Mul missing mnemonic hook");
-  if (q.prompt.length > 90) issues.push("Prompt too long for 6yo glance");
+  if (q.type === "div" && q.a / q.b !== q.answer) issues.push("Div math wrong");
+  if (q.type === "bond" && q.a + q.answer !== 20) issues.push("Bond math wrong");
+  if ((level.id.startsWith("mul") || level.id === "mul-mix") && !q.mnemonic) {
+    issues.push("Mul missing mnemonic hook");
+  }
+  const maxPrompt = q.type === "story" ? 110 : 95;
+  if (q.prompt.length > maxPrompt) issues.push("Prompt too long for 6yo glance");
   if (q.choices && q.choices.length < 3) issues.push("Too few choices");
   return issues;
 }
@@ -249,12 +269,23 @@ function pedagogyAudit() {
     "mul-small",
     "mul-big",
     "mixed-boss",
+    "compare-order",
+    "triple-add",
+    "missing-number",
+    "sub-bridge",
+    "bonds-20",
+    "mul-mix",
+    "fair-share",
+    "half-double",
+    "story-sums",
+    "galaxy-boss",
   ];
   if (JSON.stringify(order) !== JSON.stringify(expected)) {
     REPORT.bugs.push("Math level order diverges from pedagogy path");
   } else {
-    REPORT.suggestions.push("Pedagogy order OK: number sense → ops → skip → 1×1 → boss");
+    REPORT.suggestions.push("Pedagogy order OK: path 1 through Star Summit, then World 2 to Galaxy Boss");
   }
+  if (C.MATH_LEVELS.length < 20) REPORT.bugs.push("Expected at least 20 math levels");
 
   const tricks = C.MATH_LEVELS.filter((l) => l.trick).map((l) => l.trick.title);
   if (tricks.length < 8) REPORT.suggestions.push("Add more Merktricks to early levels");
