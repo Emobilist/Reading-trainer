@@ -74,10 +74,13 @@ services:
       FAMILY_HUB_DATA: /data
       FAMILY_HUB_HOST: 0.0.0.0
       FAMILY_HUB_PORT: "8755"
-      FAMILY_HUB_PUBLIC_HOST: 192.168.1.20
+      # auto = URLs folgen der Adresse, mit der Handy/Kühlschrank den Server erreichen
+      FAMILY_HUB_PUBLIC_HOST: auto
       TZ: Europe/Berlin
     restart: unless-stopped
 ```
+
+Keine feste LAN-IP in die Compose schreiben — die ändert sich bei WLAN-/Router-Wechsel und macht den Kühlschrank kaputt.
 
 8. **Web-Portal über Web Station einrichten**: Haken **raus**.
 9. **Weiter**.
@@ -90,7 +93,7 @@ Erstes Bauen dauert ein paar Minuten (Image `python:3.12-slim` wird geladen). Am
 
 1. Container Manager → **Container**: `family-hub` mit Status **Wird ausgeführt**.
 2. Am Handy (WLAN, nicht LTE): **http://emobilist.local:8755/**
-3. Die Seite „Kühlschrank-Wand“ muss laden.
+3. Die Seite „Kühlschrank-Wand“ muss laden. Die angezeigte Kühlschrank-URL folgt der Adresse, mit der du die Seite geöffnet hast.
 
 Lädt sie nicht:
 
@@ -98,13 +101,15 @@ Lädt sie nicht:
 - **Systemsteuerung → Sicherheit → Firewall**: wenn aktiv, Port **8755** für LAN erlauben.
 - Container-Logs: Container → `family-hub` → **Protokoll**.
 
+**Damit die IP nicht wieder wechselt:** Router → DHCP-Reservierung für die MAC-Adresse der NAS (oder in DSM die LAN-IP fest setzen). Zusätzlich am Kühlschrank den Namen `emobilist.local` anheften, nicht eine `192.168…`-Adresse.
+
 ## 6. Kühlschrank
 
 1. Family Hub: **Apps → Internet**
-2. Adresse: `http://emobilist.local:8755/fridge?hub=1`
+2. Adresse: `http://emobilist.local:8755/fridge?hub=1` (nicht die aktuelle Zahlen-IP)
 3. Plus neben der Adresszeile → App-Icon oder Karte auf den Homescreen.
 
-Wenn die Seite nicht lädt: dieselbe URL mit der LAN-IP aus dem Info-Center statt `emobilist.local`.
+Wenn die Seite nicht lädt: dieselbe URL mit der LAN-IP aus dem Info-Center statt `emobilist.local`. Nach dem nächsten WLAN-Wechsel Shortcut wieder auf `emobilist.local` umstellen.
 
 ## 7. Peachjar-Mails (IMAP)
 
@@ -140,7 +145,7 @@ Nicht das Projekt in der Endlosschleife lassen — den Container selbst hart bee
 2. Am Mac im Terminal:
 
 ```bash
-ssh shalimar@192.168.1.20
+ssh shalimar@emobilist.local
 sudo docker kill family-hub
 sudo docker ps
 ```
@@ -149,7 +154,7 @@ sudo docker ps
 
 Dann Container Manager → Projekt `family-hub` → **Erstellen** (Build), nicht nochmal Stoppen.
 
-## 9. Deployment (Version 24)
+## 9. Deployment (Version 25)
 
 Zip nach `/volume1/docker/family-hub/` entpacken, dann als root (kopiert Python + HTML und startet neu):
 
@@ -157,8 +162,10 @@ Zip nach `/volume1/docker/family-hub/` entpacken, dann als root (kopiert Python 
 sh /volume1/docker/family-hub/update-running.sh
 ```
 
-Kühlschrank: `http://192.168.1.20:8755/fridge?hub=1`  
-Handy: `http://192.168.1.20:8755/?v=24`
+In der Compose `FAMILY_HUB_PUBLIC_HOST: auto` setzen (alte feste IP raus), Projekt neu starten.
 
-Wetter von Camarillo liegt unten über den Fotos. Oben rechts zeigt **Läuft** oder **Pause**. Nachricht zur Seite wischen: weg. Fotos füllen das Display (`object-fit: cover`). Leichte Bewegung über den Bildausschnitt, nicht über CSS-Transform (das hat den Zoom zerschossen). Links am Bildrand tippen: vorheriges Foto. Rechts tippen: nächstes Foto. Newsletter ist raus.
+Kühlschrank: `http://emobilist.local:8755/fridge?hub=1`  
+Handy: `http://emobilist.local:8755/?v=25`
+
+Die Handy-Seite zeigt die aktuell erreichbare Adresse dynamisch. Wetter von Camarillo liegt unten über den Fotos. Oben rechts zeigt **Läuft** oder **Pause**. Nachricht zur Seite wischen: weg. Fotos füllen das Display (`object-fit: cover`). Leichte Bewegung über den Bildausschnitt, nicht über CSS-Transform (das hat den Zoom zerschossen). Links am Bildrand tippen: vorheriges Foto. Rechts tippen: nächstes Foto. Newsletter ist raus.
 

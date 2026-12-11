@@ -10,7 +10,9 @@ services:
       FAMILY_HUB_DATA: /data
       FAMILY_HUB_HOST: 0.0.0.0
       FAMILY_HUB_PORT: "8755"
-      FAMILY_HUB_PUBLIC_HOST: 192.168.1.20
+      # auto = URLs folgen dem Host, mit dem Handy/Kühlschrank den Server erreichen.
+      # Feste IP nur setzen, wenn du ausdrücklich eine brauchst (geht bei WLAN-Wechsel kaputt).
+      FAMILY_HUB_PUBLIC_HOST: auto
       TZ: Europe/Berlin
       # FAMILY_HUB_PIN: "1234"
     restart: unless-stopped
