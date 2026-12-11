@@ -24,11 +24,14 @@
       <header class="topbar">
         <div class="brand">
           <h1>Words & Math</h1>
-          <span class="tag" id="playerName">Player</span>
+          <button type="button" class="tag name-chip" id="playerNameBtn" title="Change name">
+            <span id="playerName">Player</span>
+            <span class="name-edit" aria-hidden="true">✏️</span>
+          </button>
         </div>
         <div class="stats">
-          <span class="chip" id="starCount" aria-label="Stars">★ 0</span>
-          <span class="chip" id="streakCount" aria-label="Streak">🔥 0</span>
+          <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
+          <button type="button" class="chip chip-btn" id="streakCount" aria-label="Streak">🔥 0</button>
           <button class="btn btn-ghost voice-toggle active" id="voiceBtn" type="button" aria-pressed="true" title="Toggle voice">
             🔊 Voice
           </button>
@@ -42,8 +45,8 @@
             <div class="hero-kicker">Learn · Play · Grow</div>
             <h2>Words & Math</h2>
             <p>
-              Math adventures for six-year-olds (20 levels!) and letter play for four-year-olds —
-              with voice, stars, pictures, and memory tricks that stick.
+              Math and Letters each have 59 levels — with voice, stars, pictures, and memory tricks
+              that stick. Tap your name anytime to change it.
             </p>
             <div class="name-row">
               <label class="sr-only" for="nameInput">Your name</label>
@@ -65,12 +68,12 @@
             <button class="mode-card" id="mathModeBtn" type="button">
               <span class="emoji" aria-hidden="true">🧮</span>
               <h3>Math Trainer</h3>
-              <p>Numbers to 100, sums, and the 1×1 — with Merktricks & Eselbrücken.</p>
+              <p>59 levels — numbers, 1×1, stories, bosses — with Merktricks.</p>
             </button>
             <button class="mode-card" id="lettersModeBtn" type="button">
               <span class="emoji" aria-hidden="true">🔤</span>
               <h3>Letters</h3>
-              <p>For four-year-olds: alphabet sounds, then first little words.</p>
+              <p>59 levels for four-year-olds: letters, pictures, rhymes, words.</p>
             </button>
           </div>
         </section>
@@ -127,6 +130,31 @@
       </div>
     </div>
 
+    <div class="overlay" id="renameOverlay" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+      <div class="modal">
+        <h2 id="renameTitle">Change name</h2>
+        <p>Type a new player name.</p>
+        <div class="name-row" style="justify-content: center">
+          <input id="renameInput" type="text" maxlength="24" placeholder="Your name" />
+        </div>
+        <div class="name-row" style="justify-content: center; margin-top: 12px">
+          <button class="btn btn-primary" id="renameSave" type="button">Save</button>
+          <button class="btn btn-ghost" id="renameCancel" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay fx-overlay" id="statsFx" aria-live="assertive">
+      <div class="fx-stage">
+        <div class="fx-flames" id="fxFlames" aria-hidden="true"></div>
+        <div class="fx-emoji" id="fxEmoji">★</div>
+        <div class="fx-label" id="fxLabel">Stars</div>
+        <div class="fx-count" id="fxCount">0</div>
+        <div class="fx-burst" id="fxBurst" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <script src="levelpacks.js"></script>
     <script src="curriculum.js"></script>
     <script src="app.js"></script>
   </body>

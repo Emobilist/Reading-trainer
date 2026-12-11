@@ -603,6 +603,142 @@ button {
   border-radius: 14px;
 }
 
+.name-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: rgba(255, 255, 255, 0.7);
+  border-radius: 999px;
+  padding: 6px 12px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(29, 42, 51, 0.06);
+}
+
+.name-chip:active {
+  transform: scale(0.97);
+}
+
+.name-edit {
+  font-size: 0.85rem;
+}
+
+.chip-btn {
+  cursor: pointer;
+  font: inherit;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.chip-btn:active {
+  transform: scale(0.94);
+}
+
+.fx-overlay {
+  z-index: 60;
+  background: radial-gradient(circle at 50% 40%, rgba(255, 120, 40, 0.55), rgba(10, 18, 28, 0.82));
+  pointer-events: none;
+}
+
+.fx-overlay.show {
+  pointer-events: auto;
+}
+
+.fx-stage {
+  position: relative;
+  width: min(420px, 92vw);
+  min-height: 280px;
+  text-align: center;
+  color: #fff;
+}
+
+.fx-emoji {
+  font-size: clamp(4rem, 18vw, 6.5rem);
+  line-height: 1;
+  animation: fx-pop 700ms cubic-bezier(0.2, 1.4, 0.3, 1) both;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.35));
+}
+
+.fx-label {
+  font-family: var(--font-display);
+  font-size: clamp(1.4rem, 5vw, 2rem);
+  margin-top: 8px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.fx-count {
+  font-family: var(--font-display);
+  font-size: clamp(3.5rem, 16vw, 5.5rem);
+  font-weight: 700;
+  margin-top: 4px;
+  text-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.fx-flames {
+  position: absolute;
+  inset: -20px -10px auto;
+  height: 120px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.fx-flame {
+  position: absolute;
+  bottom: 0;
+  font-size: 2rem;
+  animation: fx-rise 1.2s ease-out forwards;
+  opacity: 0;
+}
+
+.fx-burst span {
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  font-size: 1.4rem;
+  animation: fx-spark 900ms ease-out forwards;
+}
+
+@keyframes fx-pop {
+  0% {
+    transform: scale(0.2) rotate(-12deg);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.2) rotate(4deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fx-rise {
+  0% {
+    transform: translateY(40px) scale(0.6);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-140px) scale(1.2);
+    opacity: 0;
+  }
+}
+
+@keyframes fx-spark {
+  0% {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.3);
+    opacity: 0;
+  }
+}
+
 .sr-only {
   position: absolute;
   width: 1px;

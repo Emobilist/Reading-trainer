@@ -1,5 +1,5 @@
-const CACHE = "words-and-math-v4";
-const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js"];
+const CACHE = "words-and-math-v5";
+const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
