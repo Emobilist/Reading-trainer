@@ -57,12 +57,20 @@ button {
 .app {
   width: min(980px, 100%);
   margin: 0 auto;
-  padding: 18px 16px 40px;
+  /* Keep stars/streak clear of iPhone status bar / Dynamic Island */
+  padding-top: calc(18px + constant(safe-area-inset-top));
+  padding-top: calc(18px + env(safe-area-inset-top, 0px));
+  padding-right: calc(16px + constant(safe-area-inset-right));
+  padding-right: calc(16px + env(safe-area-inset-right, 0px));
+  padding-bottom: calc(40px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(16px + constant(safe-area-inset-left));
+  padding-left: calc(16px + env(safe-area-inset-left, 0px));
 }
 
 .topbar {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 18px;
@@ -93,6 +101,9 @@ button {
   gap: 8px;
   flex-wrap: wrap;
   justify-content: flex-end;
+  align-items: center;
+  /* Stay below notch / status icons even if parent padding is tight */
+  padding-top: 2px;
 }
 
 .chip {
@@ -101,6 +112,11 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.7);
   border-radius: 999px;
   padding: 8px 12px;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   font-weight: 800;
   font-size: 0.92rem;
   box-shadow: 0 6px 18px rgba(29, 42, 51, 0.06);
@@ -274,6 +290,21 @@ button {
 @media (max-width: 720px) {
   .mode-grid {
     grid-template-columns: 1fr;
+  }
+
+  /* Phone: clear status bar even if env(safe-area) is 0 in some WebViews */
+  .app {
+    padding-top: max(64px, calc(18px + constant(safe-area-inset-top)));
+    padding-top: max(64px, calc(18px + env(safe-area-inset-top, 0px)));
+  }
+
+  .topbar {
+    align-items: flex-start;
+  }
+
+  .brand {
+    flex-wrap: wrap;
+    max-width: min(58vw, 220px);
   }
 }
 
