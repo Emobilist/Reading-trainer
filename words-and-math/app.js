@@ -137,10 +137,11 @@
         const unlocked = C.isLevelUnlocked(state.progress, lvl.id, list);
         const stars = state.progress.levelStars[lvl.id] || 0;
         const starStr = "★".repeat(Math.min(stars, lvl.starsToClear)) + "☆".repeat(Math.max(0, lvl.starsToClear - stars));
+        const label = `${lvl.title}. ${lvl.subtitle}`;
         return `
-          <button class="level-item ${unlocked ? "unlocked" : "locked"}" data-level="${lvl.id}" ${unlocked ? "" : "disabled"} aria-label="${escapeHtml(lvl.title)}">
+          <button class="level-item ${unlocked ? "unlocked" : "locked"}" data-level="${lvl.id}" ${unlocked ? "" : "disabled"} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
             <span class="level-num">${i + 1}</span>
-            <span>
+            <span class="level-copy">
               <h3>${escapeHtml(lvl.title)}</h3>
               <p>${escapeHtml(lvl.subtitle)}</p>
             </span>
@@ -426,6 +427,19 @@
     speak(`Okay! Your name is ${state.progress.name}.`);
   }
 
+  function pulseChipGlow(btn) {
+    if (!btn) return;
+    btn.classList.remove("is-glow");
+    // Retrigger CSS animation even on rapid taps
+    void btn.offsetWidth;
+    btn.classList.add("is-glow");
+    const clear = () => {
+      btn.classList.remove("is-glow");
+      btn.removeEventListener("animationend", clear);
+    };
+    btn.addEventListener("animationend", clear);
+  }
+
   function showStatsFx(kind) {
     const p = state.progress;
     const isStars = kind === "stars";
@@ -527,8 +541,14 @@
     els.renameInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") saveRename();
     });
-    els.starCount.addEventListener("click", () => showStatsFx("stars"));
-    els.streakCount.addEventListener("click", () => showStatsFx("streak"));
+    els.starCount.addEventListener("click", () => {
+      pulseChipGlow(els.starCount);
+      showStatsFx("stars");
+    });
+    els.streakCount.addEventListener("click", () => {
+      pulseChipGlow(els.streakCount);
+      showStatsFx("streak");
+    });
     els.statsFx.addEventListener("click", () => els.statsFx.classList.remove("show"));
     $("mathModeBtn").addEventListener("click", () => openMode("math"));
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
