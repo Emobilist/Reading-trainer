@@ -1,4 +1,4 @@
-const CACHE = "words-and-math-v6";
+const CACHE = "words-and-math-v7";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js"];
 
 self.addEventListener("install", (event) => {

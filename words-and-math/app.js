@@ -426,6 +426,19 @@
     speak(`Okay! Your name is ${state.progress.name}.`);
   }
 
+  function pulseChipGlow(btn) {
+    if (!btn) return;
+    btn.classList.remove("is-glow");
+    // Retrigger CSS animation even on rapid taps
+    void btn.offsetWidth;
+    btn.classList.add("is-glow");
+    const clear = () => {
+      btn.classList.remove("is-glow");
+      btn.removeEventListener("animationend", clear);
+    };
+    btn.addEventListener("animationend", clear);
+  }
+
   function showStatsFx(kind) {
     const p = state.progress;
     const isStars = kind === "stars";
@@ -527,8 +540,14 @@
     els.renameInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") saveRename();
     });
-    els.starCount.addEventListener("click", () => showStatsFx("stars"));
-    els.streakCount.addEventListener("click", () => showStatsFx("streak"));
+    els.starCount.addEventListener("click", () => {
+      pulseChipGlow(els.starCount);
+      showStatsFx("stars");
+    });
+    els.streakCount.addEventListener("click", () => {
+      pulseChipGlow(els.streakCount);
+      showStatsFx("streak");
+    });
     els.statsFx.addEventListener("click", () => els.statsFx.classList.remove("show"));
     $("mathModeBtn").addEventListener("click", () => openMode("math"));
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
