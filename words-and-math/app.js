@@ -137,10 +137,11 @@
         const unlocked = C.isLevelUnlocked(state.progress, lvl.id, list);
         const stars = state.progress.levelStars[lvl.id] || 0;
         const starStr = "★".repeat(Math.min(stars, lvl.starsToClear)) + "☆".repeat(Math.max(0, lvl.starsToClear - stars));
+        const label = `${lvl.title}. ${lvl.subtitle}`;
         return `
-          <button class="level-item ${unlocked ? "unlocked" : "locked"}" data-level="${lvl.id}" ${unlocked ? "" : "disabled"} aria-label="${escapeHtml(lvl.title)}">
+          <button class="level-item ${unlocked ? "unlocked" : "locked"}" data-level="${lvl.id}" ${unlocked ? "" : "disabled"} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">
             <span class="level-num">${i + 1}</span>
-            <span>
+            <span class="level-copy">
               <h3>${escapeHtml(lvl.title)}</h3>
               <p>${escapeHtml(lvl.subtitle)}</p>
             </span>
