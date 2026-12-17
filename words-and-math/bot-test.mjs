@@ -287,8 +287,8 @@ function pedagogyAudit() {
   } else {
     REPORT.suggestions.push("Core pedagogy OK; extended path to 59 levels");
   }
-  if (C.MATH_LEVELS.length !== 59) REPORT.bugs.push(`Expected 59 math levels, got ${C.MATH_LEVELS.length}`);
-  if (C.LETTER_LEVELS.length !== 59) REPORT.bugs.push(`Expected 59 letter levels, got ${C.LETTER_LEVELS.length}`);
+  if (C.MATH_LEVELS.length !== 100) REPORT.bugs.push(`Expected 100 math levels, got ${C.MATH_LEVELS.length}`);
+  if (C.LETTER_LEVELS.length !== 100) REPORT.bugs.push(`Expected 100 letter levels, got ${C.LETTER_LEVELS.length}`);
 
   const tricks = C.MATH_LEVELS.filter((l) => l.trick).map((l) => l.trick.title);
   if (tricks.length < 8) REPORT.suggestions.push("Add more Merktricks to early levels");

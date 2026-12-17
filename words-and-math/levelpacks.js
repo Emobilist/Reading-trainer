@@ -633,13 +633,42 @@
   EXTRA_WORDS.op[3].emoji = "🧹";
   EXTRA_WORDS.action[5] = { word: "sit", speak: "sit", hint: "chair", emoji: "🪑" };
 
-  if (EXTRA_MATH.length !== 39) {
-    // eslint-disable-next-line no-console
-    console.warn("Expected 39 extra math levels, got", EXTRA_MATH.length);
+  const MATH_GENS = ["add", "sub", "mulFocus", "divMix", "story", "pattern", "twodigitAdd", "compare"];
+  for (let i = 1; i <= 41; i++) {
+    const gen = MATH_GENS[(i - 1) % MATH_GENS.length];
+    EXTRA_MATH.push(
+      mathLevel({
+        id: "math-extra-" + i,
+        title: "Math Trail " + i,
+        subtitle: "Extra practice set " + i,
+        gen: gen,
+        genOpts: gen === "mulFocus" ? { factor: ((i - 1) % 10) + 1 } : gen === "add" ? { maxSum: 20 + (i % 30) } : {},
+        starsToClear: 3,
+        trick: trick("Trail Trick", "Use a trick you already know.", "Slow down, then answer."),
+      })
+    );
   }
-  if (EXTRA_LETTER.length !== 53) {
+
+  for (let i = 1; i <= 41; i++) {
+    const letter = String.fromCharCode(65 + ((i - 1) % 26));
+    EXTRA_LETTER.push(
+      letterLevel({
+        id: "letter-extra-" + i,
+        title: "Letter Trail " + i,
+        subtitle: "Practice with " + letter,
+        gen: i % 3 === 0 ? "letterBoss" : "letterFocus",
+        focusLetter: letter,
+      })
+    );
+  }
+
+  if (EXTRA_MATH.length !== 80) {
     // eslint-disable-next-line no-console
-    console.warn("Expected 53 extra letter levels, got", EXTRA_LETTER.length);
+    console.warn("Expected 80 extra math levels, got", EXTRA_MATH.length);
+  }
+  if (EXTRA_LETTER.length !== 94) {
+    // eslint-disable-next-line no-console
+    console.warn("Expected 94 extra letter levels, got", EXTRA_LETTER.length);
   }
 
   return {

@@ -3,6 +3,7 @@
   "use strict";
 
   const C = window.WMCurriculum;
+  const Cars = window.WMCars;
   const STORAGE_KEY = "words-and-math-v1";
 
   const state = {
@@ -13,18 +14,89 @@
     round: null,
     voiceOn: true,
     locked: false,
+    viewingCarId: null,
+    raceHandle: null,
+    carViewer: null,
   };
 
   const els = {};
 
+  function normalizeProgress(raw) {
+    const p = Object.assign(C.defaultProgress(), raw || {});
+    if (!p.nameMath && p.name) p.nameMath = p.name;
+    if (!p.nameLetters && p.name) p.nameLetters = p.name;
+    if (!Array.isArray(p.cars)) p.cars = [];
+    if (typeof p.nitros !== "number") p.nitros = 0;
+    if (!p.carLooks || typeof p.carLooks !== "object") p.carLooks = {};
+    if (!Array.isArray(p.stickers)) p.stickers = [];
+    if (typeof p.paintsUnlocked !== "number") p.paintsUnlocked = 1;
+    // Backfill cars for already-cleared levels
+    syncCarsFromStars(p);
+    return p;
+  }
+
   function loadProgress() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return C.defaultProgress();
-      return Object.assign(C.defaultProgress(), JSON.parse(raw));
+      if (!raw) return normalizeProgress(null);
+      return normalizeProgress(JSON.parse(raw));
     } catch (_) {
-      return C.defaultProgress();
+      return normalizeProgress(null);
     }
+  }
+
+  function trainerName(mode) {
+    const p = state.progress;
+    if (mode === "math") return p.nameMath || p.name || "Player";
+    if (mode === "letters") return p.nameLetters || p.name || "Player";
+    return p.nameMath || p.nameLetters || p.name || "Player";
+  }
+
+  function displayNames() {
+    const m = trainerName("math");
+    const l = trainerName("letters");
+    if (m === l) return m;
+    return m + " · " + l;
+  }
+
+  function syncCarsFromStars(p) {
+    const owned = new Set(p.cars || []);
+    function take(mode, list) {
+      list.forEach(function (lvl, i) {
+        if ((p.levelStars[lvl.id] || 0) >= lvl.starsToClear) {
+          owned.add(mode + "-" + lvl.id);
+        }
+      });
+    }
+    take("math", C.MATH_LEVELS);
+    take("letters", C.LETTER_LEVELS);
+    p.cars = Array.from(owned);
+    if (p.selectedCarId && p.cars.indexOf(p.selectedCarId) < 0) p.selectedCarId = p.cars[0] || null;
+    if (!p.selectedCarId && p.cars.length) p.selectedCarId = p.cars[0];
+  }
+
+  function lookedCar(id) {
+    const base = Cars.carById(id, C.MATH_LEVELS, C.LETTER_LEVELS);
+    return Cars.applyLook(base, state.progress.carLooks[id]);
+  }
+
+  function ownedCarObjects() {
+    return state.progress.cars
+      .map(function (id) {
+        return lookedCar(id);
+      })
+      .filter(Boolean);
+  }
+
+  function allSlots() {
+    const slots = [];
+    C.MATH_LEVELS.forEach(function (lvl, i) {
+      slots.push({ mode: "math", level: lvl, index: i, car: Cars.carForLevel("math", lvl, i) });
+    });
+    C.LETTER_LEVELS.forEach(function (lvl, i) {
+      slots.push({ mode: "letters", level: lvl, index: i, car: Cars.carForLevel("letters", lvl, i) });
+    });
+    return slots;
   }
 
   function saveProgress() {
@@ -56,6 +128,7 @@
   }
 
   function showScreen(name) {
+    if (state.screen === "race" && name !== "race") stopRace();
     state.screen = name;
     document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("active", s.dataset.screen === name));
     updateChrome();
@@ -65,9 +138,31 @@
     const p = state.progress;
     els.starCount.textContent = `★ ${p.totalStars}`;
     els.streakCount.textContent = `🔥 ${p.currentStreak}`;
-    els.playerName.textContent = p.name ? p.name : "Player";
+    if (els.carCount) els.carCount.textContent = `🚗 ${p.cars.length}`;
+    if (els.nitroCount) els.nitroCount.textContent = `⚡ ${p.nitros}`;
+    els.playerName.textContent = displayNames();
     const badges = (p.badges || []).slice(-4);
     els.badgeRow.innerHTML = badges.map((b) => `<span class="badge">${escapeHtml(badgeTitle(b))}</span>`).join("");
+  }
+
+  function maybeAwardNitro() {
+    const streak = state.progress.currentStreak;
+    if (streak > 0 && streak % 10 === 0) {
+      state.progress.nitros += 1;
+      speak(`Nitro! You have ${state.progress.nitros} nitros.`);
+      return true;
+    }
+    return false;
+  }
+
+  function awardCarForLevel(mode, level) {
+    const id = mode + "-" + level.id;
+    if (state.progress.cars.indexOf(id) >= 0) return null;
+    state.progress.cars.push(id);
+    if (!state.progress.selectedCarId) state.progress.selectedCarId = id;
+    const list = mode === "math" ? C.MATH_LEVELS : C.LETTER_LEVELS;
+    const index = list.findIndex(function (l) { return l.id === level.id; });
+    return Cars.carForLevel(mode, level, Math.max(0, index));
   }
 
   function badgeTitle(id) {
@@ -96,21 +191,26 @@
   }
 
   function startApp() {
-    const name = (els.nameInput.value || "").trim();
-    if (!name) {
-      els.nameInput.focus();
-      speak("Please type your name.");
+    const mathName = (els.nameMathInput.value || "").trim();
+    const lettersName = (els.nameLettersInput.value || "").trim();
+    if (!mathName || !lettersName) {
+      (mathName ? els.nameLettersInput : els.nameMathInput).focus();
+      speak("Please type a Math name and a Letters name.");
       return;
     }
-    state.progress.name = name.slice(0, 24);
+    state.progress.nameMath = mathName.slice(0, 24);
+    state.progress.nameLetters = lettersName.slice(0, 24);
+    state.progress.name = state.progress.nameMath;
     saveProgress();
-    speak(`Welcome, ${state.progress.name}! Choose Math Trainer or Letters.`);
+    speak(`Welcome, ${state.progress.nameMath} and ${state.progress.nameLetters}! Choose Math Trainer or Letters.`);
     showScreen("hub");
     renderHub();
   }
 
   function renderHub() {
-    els.hubHello.textContent = `Hi ${state.progress.name}!`;
+    const m = trainerName("math");
+    const l = trainerName("letters");
+    els.hubHello.textContent = m === l ? `Hi ${m}!` : `Hi ${m} & ${l}!`;
     updateChrome();
   }
 
@@ -121,7 +221,264 @@
     showScreen("levels");
     renderLevels();
     const label = mode === "math" ? "Math Trainer" : "Letters";
-    speak(`${label}. Pick a level, ${state.progress.name}.`);
+    speak(`${label}. Pick a level, ${trainerName(mode)}.`);
+  }
+
+  function openGarage() {
+    stopRace();
+    showScreen("garage");
+    renderGarage();
+    speak("Your car case. Tap a car to see it in 3D.");
+  }
+
+  function renderGarage() {
+    const owned = new Set(state.progress.cars);
+    const slots = allSlots();
+    els.garageSub.textContent = `${owned.size} of ${slots.length} cars · Nitros ${state.progress.nitros}`;
+    els.setzkasten.innerHTML = slots
+      .map(function (slot) {
+        const has = owned.has(slot.car.id);
+        if (!has) {
+          return `<div class="case-cell empty" aria-label="Empty slot ${slot.car.index}"><span class="case-empty">${slot.mode === "math" ? "M" : "L"}${slot.index + 1}</span></div>`;
+        }
+        const selected = state.progress.selectedCarId === slot.car.id ? " selected" : "";
+        const shown = lookedCar(slot.car.id) || slot.car;
+        return `<button type="button" class="case-cell filled${selected}" data-car="${slot.car.id}" aria-label="${escapeHtml(shown.name)}">${Cars.carMarkup(shown, { size: "sm" })}<span class="case-label">${escapeHtml(shown.name)}</span></button>`;
+      })
+      .join("");
+    els.setzkasten.querySelectorAll(".case-cell.filled").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        openCar3D(btn.dataset.car);
+      });
+    });
+  }
+
+  function openCar3D(carId) {
+    const car = lookedCar(carId);
+    if (!car) return;
+    state.viewingCarId = carId;
+    els.car3dTitle.textContent = car.name;
+    if (state.carViewer) state.carViewer.stop();
+    state.carViewer = Cars.createViewer(els.car3dRoot);
+    state.carViewer.show(car);
+    renderCustomize();
+    els.car3dOverlay.classList.add("show");
+    speak(car.name);
+  }
+
+  function closeCar3D() {
+    els.car3dOverlay.classList.remove("show");
+    if (state.carViewer) state.carViewer.stop();
+  }
+
+  function grantRacePrize() {
+    const next = Cars.STICKERS.find(function (s) {
+      return state.progress.stickers.indexOf(s.id) < 0;
+    });
+    if (next) state.progress.stickers.push(next.id);
+    state.progress.paintsUnlocked = Math.min(Cars.PAINTS.length, (state.progress.paintsUnlocked || 1) + 1);
+    const carId = state.progress.selectedCarId;
+    if (carId && next) {
+      state.progress.carLooks[carId] = Object.assign({}, state.progress.carLooks[carId], { sticker: next.id });
+    }
+    speak(next ? "You won a " + next.label + " sticker!" : "New paint colors unlocked!");
+  }
+
+  function renderCustomize() {
+    if (!els.carCustomize) return;
+    const wins = state.progress.racesWon || 0;
+    if (wins < 1) {
+      els.carCustomize.innerHTML = "<p class=\"car3d-hint\">Win a race to unlock stickers and new paints.</p>";
+      return;
+    }
+    const look = state.progress.carLooks[state.viewingCarId] || {};
+    const paints = Cars.PAINTS.slice(0, Math.max(1, state.progress.paintsUnlocked || 1));
+    els.carCustomize.innerHTML =
+      '<div class="custom-row"><strong>Paint</strong>' +
+      paints
+        .map(function (p) {
+          const on = look.body === p.body ? " selected" : "";
+          return '<button type="button" class="paint-dot' + on + '" data-body="' + p.body + '" data-accent="' + p.accent + '" data-cabin="' + p.cabin + '" style="background:' + p.body + '" aria-label="Paint"></button>';
+        })
+        .join("") +
+      "</div><div class=\"custom-row\"><strong>Sticker</strong>" +
+      Cars.STICKERS.filter(function (s) {
+        return state.progress.stickers.indexOf(s.id) >= 0;
+      })
+        .map(function (s) {
+          const on = look.sticker === s.id ? " selected" : "";
+          return '<button type="button" class="sticker-btn' + on + '" data-sticker="' + s.id + '">' + s.glyph + "</button>";
+        })
+        .join("") +
+      "</div>";
+    els.carCustomize.querySelectorAll(".paint-dot").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.progress.carLooks[state.viewingCarId] = Object.assign({}, state.progress.carLooks[state.viewingCarId], {
+          body: btn.dataset.body,
+          accent: btn.dataset.accent,
+          cabin: btn.dataset.cabin,
+        });
+        saveProgress();
+        openCar3D(state.viewingCarId);
+      });
+    });
+    els.carCustomize.querySelectorAll(".sticker-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.progress.carLooks[state.viewingCarId] = Object.assign({}, state.progress.carLooks[state.viewingCarId], {
+          sticker: btn.dataset.sticker,
+        });
+        saveProgress();
+        openCar3D(state.viewingCarId);
+      });
+    });
+  }
+
+  function openTimes() {
+    showScreen("times");
+    renderTimes();
+    speak("Times table. Tap a square.");
+  }
+
+  function timesTone(a, b) {
+    if (a === 0 || b === 0) return "zero";
+    if (a === b) return "square";
+    if (a === 10 || b === 10) return "ten";
+    if (a === 5 || b === 5) return "five";
+    if (a === 2 || b === 2) return "two";
+    return "plain";
+  }
+
+  function renderTimes() {
+    let html = '<div class="times-cell head">×</div>';
+    for (let c = 0; c <= 10; c++) {
+      html += '<button type="button" class="times-cell head" data-col="' + c + '">' + c + "</button>";
+    }
+    for (let r = 0; r <= 10; r++) {
+      html += '<button type="button" class="times-cell head" data-row="' + r + '">' + r + "</button>";
+      for (let c = 0; c <= 10; c++) {
+        html +=
+          '<button type="button" class="times-cell fact tone-' + timesTone(r, c) + '" data-a="' + r + '" data-b="' + c + '">' +
+          '<span class="times-eq">' + r + " · " + c + "</span>" +
+          '<span class="times-prod">' + r * c + "</span></button>";
+      }
+    }
+    els.timesBoard.innerHTML = html;
+
+    function clearMarks() {
+      els.timesBoard.querySelectorAll(".fact, .head").forEach(function (el) {
+        el.classList.remove("on", "lane");
+      });
+    }
+
+    function showFact(a, b) {
+      clearMarks();
+      els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+        if (+cell.dataset.a === a || +cell.dataset.b === b) cell.classList.add("lane");
+      });
+      const btn = els.timesBoard.querySelector('.fact[data-a="' + a + '"][data-b="' + b + '"]');
+      if (btn) btn.classList.add("on");
+      els.timesSub.textContent = a + " × " + b + " = " + a * b;
+      speak(a + " times " + b + " is " + a * b);
+    }
+
+    els.timesBoard.querySelectorAll(".fact").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        showFact(+btn.dataset.a, +btn.dataset.b);
+      });
+    });
+    els.timesBoard.querySelectorAll(".head[data-row]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const a = +btn.dataset.row;
+        clearMarks();
+        btn.classList.add("on");
+        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+          if (+cell.dataset.a === a) cell.classList.add("lane");
+        });
+        els.timesSub.textContent = a + " times table";
+        speak(a + " times table");
+      });
+    });
+    els.timesBoard.querySelectorAll(".head[data-col]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const b = +btn.dataset.col;
+        clearMarks();
+        btn.classList.add("on");
+        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+          if (+cell.dataset.b === b) cell.classList.add("lane");
+        });
+        els.timesSub.textContent = "Times " + b;
+        speak("Times " + b);
+      });
+    });
+  }
+
+  function openRaceLobby() {
+    stopRace();
+    showScreen("race");
+    els.raceStage.hidden = true;
+    els.raceLobby.hidden = false;
+    els.raceDoneBtn.hidden = true;
+    const canRace = state.progress.nitros >= Cars.NITRO_FOR_RACE;
+    const cars = ownedCarObjects();
+    els.raceSub.textContent = `Nitros ${state.progress.nitros} / ${Cars.NITRO_FOR_RACE}`;
+    if (!cars.length) {
+      els.raceGate.textContent = "Clear a level to win your first race car.";
+      els.startRaceBtn.disabled = true;
+    } else if (!canRace) {
+      els.raceGate.textContent = `You need ${Cars.NITRO_FOR_RACE} nitros to race. Keep your streak going!`;
+      els.startRaceBtn.disabled = true;
+    } else {
+      els.raceGate.textContent = "Pick a car from your case, then start the 3D race.";
+      els.startRaceBtn.disabled = false;
+    }
+    els.racePick.innerHTML = cars
+      .map(function (car) {
+        const on = state.progress.selectedCarId === car.id ? " selected" : "";
+        return `<button type="button" class="race-car-pick${on}" data-car="${car.id}">${Cars.carMarkup(car, { size: "sm" })}<span>${escapeHtml(car.name)}</span></button>`;
+      })
+      .join("");
+    els.racePick.querySelectorAll(".race-car-pick").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.progress.selectedCarId = btn.dataset.car;
+        saveProgress();
+        openRaceLobby();
+      });
+    });
+  }
+
+  function stopRace() {
+    if (state.raceHandle) {
+      state.raceHandle.stop();
+      state.raceHandle = null;
+    }
+  }
+
+  function beginRace() {
+    if (state.progress.nitros < Cars.NITRO_FOR_RACE) {
+      openRaceLobby();
+      return;
+    }
+    const car = lookedCar(state.progress.selectedCarId) || ownedCarObjects()[0];
+    if (!car) {
+      openRaceLobby();
+      return;
+    }
+    state.progress.selectedCarId = car.id;
+    els.raceLobby.hidden = true;
+    els.raceStage.hidden = false;
+    els.raceDoneBtn.hidden = true;
+    stopRace();
+    state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
+      state.progress.racesPlayed += 1;
+      if (result.place === 1) {
+        state.progress.racesWon += 1;
+        grantRacePrize();
+      }
+      saveProgress();
+      els.raceDoneBtn.hidden = false;
+      speak(result.title);
+    });
+    speak("Race! Steer left and right.");
   }
 
   function renderLevels() {
@@ -255,8 +612,9 @@
       state.progress.correctTotal += 1;
       state.progress.currentStreak += 1;
       state.progress.bestStreak = Math.max(state.progress.bestStreak, state.progress.currentStreak);
+      const gotNitro = maybeAwardNitro();
       const praise = C.pick(C.PRAISE);
-      els.feedback.textContent = praise;
+      els.feedback.textContent = gotNitro ? praise + " Nitro!" : praise;
       els.feedback.className = "feedback good";
       const tip =
         q.mnemonic && (state.level.world === "mul" || state.round.triesOnCurrent > 1)
@@ -265,6 +623,8 @@
             ? " " + q.mnemonic
             : "";
       speak(praise + tip);
+      saveProgress();
+      updateChrome();
       setTimeout(nextQuestion, state.mode === "letters" ? 1100 : 900);
     } else {
       state.progress.currentStreak = 0;
@@ -324,21 +684,28 @@
 
     const cleared = state.progress.levelStars[id] >= state.level.starsToClear;
     const justCleared = cleared && prev < state.level.starsToClear;
+    let newCar = null;
+    if (justCleared) {
+      newCar = awardCarForLevel(state.mode, state.level);
+      saveProgress();
+      updateChrome();
+    }
+    const kid = trainerName(state.mode);
     els.modalTitle.textContent =
       earned >= 3
-        ? `Superstar, ${state.progress.name}!`
+        ? `Superstar, ${kid}!`
         : earned >= 2
-          ? `Great round, ${state.progress.name}!`
+          ? `Great round, ${kid}!`
           : earned >= 1
-            ? `Nice try, ${state.progress.name}!`
-            : `Keep going, ${state.progress.name}!`;
+            ? `Nice try, ${kid}!`
+            : `Keep going, ${kid}!`;
     els.modalBody.textContent = `You got ${state.round.correct} of ${state.round.total}. Stars this round: ${"★".repeat(earned) || "none yet"}.${
       justCleared
         ? " Level cleared — next world unlocked!"
         : gained
           ? " Progress saved toward clearing this level."
           : " Play again to earn more stars."
-    }`;
+    }${newCar ? ` New race car: ${newCar.name}!` : ""}`;
     els.overlay.classList.add("show");
     speak(els.modalTitle.textContent + " " + els.modalBody.textContent);
   }
@@ -350,6 +717,8 @@
     } else if (go === "levels") {
       showScreen("levels");
       renderLevels();
+    } else if (go === "garage") {
+      openGarage();
     } else {
       showScreen("hub");
       renderHub();
@@ -406,25 +775,30 @@
   }
 
   function openRename() {
-    els.renameInput.value = state.progress.name || "";
+    els.renameMathInput.value = trainerName("math");
+    els.renameLettersInput.value = trainerName("letters");
     els.renameOverlay.classList.add("show");
-    setTimeout(() => els.renameInput.focus(), 50);
+    setTimeout(() => els.renameMathInput.focus(), 50);
   }
 
   function saveRename() {
-    const name = (els.renameInput.value || "").trim();
-    if (!name) {
-      els.renameInput.focus();
-      speak("Please type a name.");
+    const mathName = (els.renameMathInput.value || "").trim();
+    const lettersName = (els.renameLettersInput.value || "").trim();
+    if (!mathName || !lettersName) {
+      (mathName ? els.renameLettersInput : els.renameMathInput).focus();
+      speak("Please type both names.");
       return;
     }
-    state.progress.name = name.slice(0, 24);
+    state.progress.nameMath = mathName.slice(0, 24);
+    state.progress.nameLetters = lettersName.slice(0, 24);
+    state.progress.name = state.progress.nameMath;
     saveProgress();
     els.renameOverlay.classList.remove("show");
-    if (els.nameInput) els.nameInput.value = state.progress.name;
+    if (els.nameMathInput) els.nameMathInput.value = state.progress.nameMath;
+    if (els.nameLettersInput) els.nameLettersInput.value = state.progress.nameLetters;
     updateChrome();
     renderHub();
-    speak(`Okay! Your name is ${state.progress.name}.`);
+    speak(`Okay! Math is ${state.progress.nameMath}. Letters is ${state.progress.nameLetters}.`);
   }
 
   function pulseChipGlow(btn) {
@@ -497,10 +871,13 @@
   }
 
   function bind() {
-    els.nameInput = $("nameInput");
+    els.nameMathInput = $("nameMathInput");
+    els.nameLettersInput = $("nameLettersInput");
     els.startBtn = $("startBtn");
     els.starCount = $("starCount");
     els.streakCount = $("streakCount");
+    els.carCount = $("carCount");
+    els.nitroCount = $("nitroCount");
     els.playerName = $("playerName");
     els.badgeRow = $("badgeRow");
     els.hubHello = $("hubHello");
@@ -523,22 +900,45 @@
     els.modalBody = $("modalBody");
     els.voiceBtn = $("voiceBtn");
     els.renameOverlay = $("renameOverlay");
-    els.renameInput = $("renameInput");
+    els.renameMathInput = $("renameMathInput");
+    els.renameLettersInput = $("renameLettersInput");
     els.statsFx = $("statsFx");
     els.fxFlames = $("fxFlames");
     els.fxEmoji = $("fxEmoji");
     els.fxLabel = $("fxLabel");
     els.fxCount = $("fxCount");
     els.fxBurst = $("fxBurst");
+    els.garageSub = $("garageSub");
+    els.setzkasten = $("setzkasten");
+    els.raceSub = $("raceSub");
+    els.raceLobby = $("raceLobby");
+    els.raceGate = $("raceGate");
+    els.racePick = $("racePick");
+    els.startRaceBtn = $("startRaceBtn");
+    els.raceStage = $("raceStage");
+    els.raceCanvas = $("raceCanvas");
+    els.raceDoneBtn = $("raceDoneBtn");
+    els.car3dOverlay = $("car3dOverlay");
+    els.car3dTitle = $("car3dTitle");
+    els.car3dRoot = $("car3dRoot");
+    els.carCustomize = $("carCustomize");
+    els.timesBoard = $("timesBoard");
+    els.timesSub = $("timesSub");
 
     els.startBtn.addEventListener("click", startApp);
-    els.nameInput.addEventListener("keydown", (e) => {
+    els.nameMathInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") els.nameLettersInput.focus();
+    });
+    els.nameLettersInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") startApp();
     });
     $("playerNameBtn").addEventListener("click", openRename);
     $("renameSave").addEventListener("click", saveRename);
     $("renameCancel").addEventListener("click", () => els.renameOverlay.classList.remove("show"));
-    els.renameInput.addEventListener("keydown", (e) => {
+    els.renameMathInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") els.renameLettersInput.focus();
+    });
+    els.renameLettersInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") saveRename();
     });
     els.starCount.addEventListener("click", () => {
@@ -549,9 +949,59 @@
       pulseChipGlow(els.streakCount);
       showStatsFx("streak");
     });
+    els.carCount.addEventListener("click", () => {
+      pulseChipGlow(els.carCount);
+      openGarage();
+    });
+    els.nitroCount.addEventListener("click", () => {
+      pulseChipGlow(els.nitroCount);
+      openRaceLobby();
+    });
     els.statsFx.addEventListener("click", () => els.statsFx.classList.remove("show"));
     $("mathModeBtn").addEventListener("click", () => openMode("math"));
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
+    $("garageBtn").addEventListener("click", openGarage);
+    $("raceBtn").addEventListener("click", openRaceLobby);
+    $("timesBtn").addEventListener("click", openTimes);
+    $("backHubFromTimes").addEventListener("click", () => {
+      showScreen("hub");
+      renderHub();
+    });
+    $("backHubFromGarage").addEventListener("click", () => {
+      showScreen("hub");
+      renderHub();
+    });
+    $("garageRaceBtn").addEventListener("click", openRaceLobby);
+    $("backHubFromRace").addEventListener("click", () => {
+      stopRace();
+      showScreen("hub");
+      renderHub();
+    });
+    els.startRaceBtn.addEventListener("click", beginRace);
+    $("raceLeftBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(-1));
+    $("raceLeftBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
+    $("raceLeftBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
+    $("raceRightBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(1));
+    $("raceRightBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
+    $("raceRightBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
+    $("raceBoostBtn").addEventListener("click", () => state.raceHandle && state.raceHandle.pulseBoost());
+    els.raceDoneBtn.addEventListener("click", () => {
+      stopRace();
+      openRaceLobby();
+    });
+    $("car3dCloseBtn").addEventListener("click", closeCar3D);
+    els.car3dOverlay.addEventListener("click", (e) => {
+      if (e.target === els.car3dOverlay) closeCar3D();
+    });
+    $("car3dSelectBtn").addEventListener("click", () => {
+      if (state.viewingCarId) {
+        state.progress.selectedCarId = state.viewingCarId;
+        saveProgress();
+        speak("Car ready for racing.");
+      }
+      closeCar3D();
+      if (state.screen === "garage") renderGarage();
+    });
     $("backHubBtn").addEventListener("click", () => {
       showScreen("hub");
       renderHub();
@@ -570,13 +1020,14 @@
     $("modalLevels").addEventListener("click", () => closeModal("levels"));
     $("modalHub").addEventListener("click", () => closeModal("hub"));
 
-    if (state.progress.name) {
-      els.nameInput.value = state.progress.name;
+    if (state.progress.nameMath || state.progress.nameLetters || state.progress.name) {
+      els.nameMathInput.value = trainerName("math");
+      els.nameLettersInput.value = trainerName("letters");
       showScreen("hub");
       renderHub();
     } else {
       showScreen("welcome");
-      speak("Welcome to Words and Math. Type your name to begin.");
+      speak("Welcome to Words and Math. Type a Math name and a Letters name.");
     }
   }
 

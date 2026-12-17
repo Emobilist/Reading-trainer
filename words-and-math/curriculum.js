@@ -1747,6 +1747,8 @@
   function defaultProgress() {
     return {
       name: "",
+      nameMath: "",
+      nameLetters: "",
       totalStars: 0,
       bestStreak: 0,
       currentStreak: 0,
@@ -1756,6 +1758,14 @@
       correctTotal: 0,
       attemptsTotal: 0,
       lastMode: null,
+      cars: [],
+      nitros: 0,
+      selectedCarId: null,
+      racesPlayed: 0,
+      racesWon: 0,
+      carLooks: {},
+      stickers: [],
+      paintsUnlocked: 1,
     };
   }
 
