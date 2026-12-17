@@ -27,6 +27,9 @@
     if (!p.nameLetters && p.name) p.nameLetters = p.name;
     if (!Array.isArray(p.cars)) p.cars = [];
     if (typeof p.nitros !== "number") p.nitros = 0;
+    if (!p.carLooks || typeof p.carLooks !== "object") p.carLooks = {};
+    if (!Array.isArray(p.stickers)) p.stickers = [];
+    if (typeof p.paintsUnlocked !== "number") p.paintsUnlocked = 1;
     // Backfill cars for already-cleared levels
     syncCarsFromStars(p);
     return p;
@@ -72,10 +75,15 @@
     if (!p.selectedCarId && p.cars.length) p.selectedCarId = p.cars[0];
   }
 
+  function lookedCar(id) {
+    const base = Cars.carById(id, C.MATH_LEVELS, C.LETTER_LEVELS);
+    return Cars.applyLook(base, state.progress.carLooks[id]);
+  }
+
   function ownedCarObjects() {
     return state.progress.cars
       .map(function (id) {
-        return Cars.carById(id, C.MATH_LEVELS, C.LETTER_LEVELS);
+        return lookedCar(id);
       })
       .filter(Boolean);
   }
@@ -234,7 +242,8 @@
           return `<div class="case-cell empty" aria-label="Empty slot ${slot.car.index}"><span class="case-empty">${slot.mode === "math" ? "M" : "L"}${slot.index + 1}</span></div>`;
         }
         const selected = state.progress.selectedCarId === slot.car.id ? " selected" : "";
-        return `<button type="button" class="case-cell filled${selected}" data-car="${slot.car.id}" aria-label="${escapeHtml(slot.car.name)}">${Cars.carMarkup(slot.car, { size: "sm" })}<span class="case-label">${escapeHtml(slot.car.name)}</span></button>`;
+        const shown = lookedCar(slot.car.id) || slot.car;
+        return `<button type="button" class="case-cell filled${selected}" data-car="${slot.car.id}" aria-label="${escapeHtml(shown.name)}">${Cars.carMarkup(shown, { size: "sm" })}<span class="case-label">${escapeHtml(shown.name)}</span></button>`;
       })
       .join("");
     els.setzkasten.querySelectorAll(".case-cell.filled").forEach(function (btn) {
@@ -245,18 +254,116 @@
   }
 
   function openCar3D(carId) {
-    const car = Cars.carById(carId, C.MATH_LEVELS, C.LETTER_LEVELS);
+    const car = lookedCar(carId);
     if (!car) return;
     state.viewingCarId = carId;
     els.car3dTitle.textContent = car.name;
-    if (!state.carViewer) state.carViewer = Cars.createViewer(els.car3dRoot);
+    if (state.carViewer) state.carViewer.stop();
+    state.carViewer = Cars.createViewer(els.car3dRoot);
     state.carViewer.show(car);
+    renderCustomize();
     els.car3dOverlay.classList.add("show");
     speak(car.name);
   }
 
   function closeCar3D() {
     els.car3dOverlay.classList.remove("show");
+    if (state.carViewer) state.carViewer.stop();
+  }
+
+  function grantRacePrize() {
+    const next = Cars.STICKERS.find(function (s) {
+      return state.progress.stickers.indexOf(s.id) < 0;
+    });
+    if (next) state.progress.stickers.push(next.id);
+    state.progress.paintsUnlocked = Math.min(Cars.PAINTS.length, (state.progress.paintsUnlocked || 1) + 1);
+    const carId = state.progress.selectedCarId;
+    if (carId && next) {
+      state.progress.carLooks[carId] = Object.assign({}, state.progress.carLooks[carId], { sticker: next.id });
+    }
+    speak(next ? "You won a " + next.label + " sticker!" : "New paint colors unlocked!");
+  }
+
+  function renderCustomize() {
+    if (!els.carCustomize) return;
+    const wins = state.progress.racesWon || 0;
+    if (wins < 1) {
+      els.carCustomize.innerHTML = "<p class=\"car3d-hint\">Win a race to unlock stickers and new paints.</p>";
+      return;
+    }
+    const look = state.progress.carLooks[state.viewingCarId] || {};
+    const paints = Cars.PAINTS.slice(0, Math.max(1, state.progress.paintsUnlocked || 1));
+    els.carCustomize.innerHTML =
+      '<div class="custom-row"><strong>Paint</strong>' +
+      paints
+        .map(function (p) {
+          const on = look.body === p.body ? " selected" : "";
+          return '<button type="button" class="paint-dot' + on + '" data-body="' + p.body + '" data-accent="' + p.accent + '" data-cabin="' + p.cabin + '" style="background:' + p.body + '" aria-label="Paint"></button>';
+        })
+        .join("") +
+      "</div><div class=\"custom-row\"><strong>Sticker</strong>" +
+      Cars.STICKERS.filter(function (s) {
+        return state.progress.stickers.indexOf(s.id) >= 0;
+      })
+        .map(function (s) {
+          const on = look.sticker === s.id ? " selected" : "";
+          return '<button type="button" class="sticker-btn' + on + '" data-sticker="' + s.id + '">' + s.glyph + "</button>";
+        })
+        .join("") +
+      "</div>";
+    els.carCustomize.querySelectorAll(".paint-dot").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.progress.carLooks[state.viewingCarId] = Object.assign({}, state.progress.carLooks[state.viewingCarId], {
+          body: btn.dataset.body,
+          accent: btn.dataset.accent,
+          cabin: btn.dataset.cabin,
+        });
+        saveProgress();
+        openCar3D(state.viewingCarId);
+      });
+    });
+    els.carCustomize.querySelectorAll(".sticker-btn").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        state.progress.carLooks[state.viewingCarId] = Object.assign({}, state.progress.carLooks[state.viewingCarId], {
+          sticker: btn.dataset.sticker,
+        });
+        saveProgress();
+        openCar3D(state.viewingCarId);
+      });
+    });
+  }
+
+  function openTimes() {
+    showScreen("times");
+    renderTimes();
+    speak("Times table. Tap a square.");
+  }
+
+  function renderTimes() {
+    let html = '<div class="times-cell head">×</div>';
+    for (let c = 1; c <= 10; c++) html += '<div class="times-cell head">' + c + "</div>";
+    for (let r = 1; r <= 10; r++) {
+      html += '<div class="times-cell head">' + r + "</div>";
+      for (let c = 1; c <= 10; c++) {
+        html +=
+          '<button type="button" class="times-cell fact" data-a="' + r + '" data-b="' + c + '">' + r * c + "</button>";
+      }
+    }
+    els.timesBoard.innerHTML = html;
+    els.timesBoard.querySelectorAll(".fact").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        els.timesBoard.querySelectorAll(".fact").forEach(function (b) { b.classList.remove("on"); });
+        const a = +btn.dataset.a;
+        const b = +btn.dataset.b;
+        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+          if (+cell.dataset.a === a || +cell.dataset.b === b) cell.classList.add("lane");
+          else cell.classList.remove("lane");
+        });
+        btn.classList.add("on");
+        els.timesSub.textContent = a + " × " + b + " = " + a * b;
+        speak(a + " times " + b + " is " + a * b);
+      });
+    });
   }
 
   function openRaceLobby() {
@@ -305,7 +412,7 @@
       openRaceLobby();
       return;
     }
-    const car = Cars.carById(state.progress.selectedCarId, C.MATH_LEVELS, C.LETTER_LEVELS) || ownedCarObjects()[0];
+    const car = lookedCar(state.progress.selectedCarId) || ownedCarObjects()[0];
     if (!car) {
       openRaceLobby();
       return;
@@ -317,7 +424,10 @@
     stopRace();
     state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
       state.progress.racesPlayed += 1;
-      if (result.place === 1) state.progress.racesWon += 1;
+      if (result.place === 1) {
+        state.progress.racesWon += 1;
+        grantRacePrize();
+      }
       saveProgress();
       els.raceDoneBtn.hidden = false;
       speak(result.title);
@@ -765,6 +875,9 @@
     els.car3dOverlay = $("car3dOverlay");
     els.car3dTitle = $("car3dTitle");
     els.car3dRoot = $("car3dRoot");
+    els.carCustomize = $("carCustomize");
+    els.timesBoard = $("timesBoard");
+    els.timesSub = $("timesSub");
 
     els.startBtn.addEventListener("click", startApp);
     els.nameMathInput.addEventListener("keydown", (e) => {
@@ -803,6 +916,11 @@
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
     $("garageBtn").addEventListener("click", openGarage);
     $("raceBtn").addEventListener("click", openRaceLobby);
+    $("timesBtn").addEventListener("click", openTimes);
+    $("backHubFromTimes").addEventListener("click", () => {
+      showScreen("hub");
+      renderHub();
+    });
     $("backHubFromGarage").addEventListener("click", () => {
       showScreen("hub");
       renderHub();

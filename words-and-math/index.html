@@ -47,7 +47,7 @@
             <div class="hero-kicker">Learn · Play · Grow</div>
             <h2>Words & Math</h2>
             <p>
-              Math and Letters each have 59 levels — with voice, stars, pictures, and memory tricks
+              Math and Letters each have 100 levels — with voice, stars, pictures, and memory tricks
               that stick. Tap your name anytime to change it.
             </p>
             <div class="name-grid">
@@ -76,12 +76,12 @@
             <button class="mode-card" id="mathModeBtn" type="button">
               <span class="emoji" aria-hidden="true">🧮</span>
               <h3>Math Trainer</h3>
-              <p>59 levels — numbers, 1×1, stories, bosses — with Merktricks.</p>
+              <p>100 levels — numbers, 1×1, stories, bosses — with Merktricks.</p>
             </button>
             <button class="mode-card" id="lettersModeBtn" type="button">
               <span class="emoji" aria-hidden="true">🔤</span>
               <h3>Letters</h3>
-              <p>59 levels for four-year-olds: letters, pictures, rhymes, words.</p>
+              <p>100 levels for four-year-olds: letters, pictures, rhymes, words.</p>
             </button>
             <button class="mode-card reward-card" id="garageBtn" type="button">
               <span class="emoji" aria-hidden="true">🗄️</span>
@@ -93,7 +93,25 @@
               <h3>Race</h3>
               <p>Need 10 nitros. Every 10-streak earns one nitro.</p>
             </button>
+            <button class="mode-card reward-card" id="timesBtn" type="button">
+              <span class="emoji" aria-hidden="true">✖️</span>
+              <h3>Times Table</h3>
+              <p>1×1 overview — tap any fact from 1 to 10.</p>
+            </button>
           </div>
+        </section>
+
+        <!-- Times table -->
+        <section class="screen" data-screen="times" aria-label="Times table">
+          <div class="toolbar">
+            <button class="btn btn-secondary" id="backHubFromTimes" type="button">← Home</button>
+            <div>
+              <strong>Times Table</strong>
+              <div id="timesSub" style="color: var(--ink-soft); font-size: 0.9rem">Tap a square. Hear the fact.</div>
+            </div>
+            <span></span>
+          </div>
+          <div class="times-board" id="timesBoard" aria-label="Multiplication table 1 to 10"></div>
         </section>
 
         <!-- Garage / Setzkasten -->
@@ -212,6 +230,7 @@
       <div class="modal car3d-modal">
         <h2 id="car3dTitle">Race car</h2>
         <div id="car3dRoot" class="car3d-root"></div>
+        <div id="carCustomize" class="car-customize"></div>
         <div class="name-row" style="justify-content: center; margin-top: 12px">
           <button class="btn btn-mint" id="car3dSelectBtn" type="button">Use for race</button>
           <button class="btn btn-ghost" id="car3dCloseBtn" type="button">Close</button>

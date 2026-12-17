@@ -1763,6 +1763,9 @@
       selectedCarId: null,
       racesPlayed: 0,
       racesWon: 0,
+      carLooks: {},
+      stickers: [],
+      paintsUnlocked: 1,
     };
   }
 

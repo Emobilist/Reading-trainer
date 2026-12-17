@@ -65,118 +65,255 @@
     return carForLevel(mode, list[index], index);
   }
 
+  const STICKERS = [
+    { id: "flame", label: "Flame", glyph: "🔥" },
+    { id: "star", label: "Star", glyph: "★" },
+    { id: "bolt", label: "Bolt", glyph: "⚡" },
+    { id: "stripe", label: "Stripe", glyph: "▬" },
+    { id: "checker", label: "Checker", glyph: "🏁" },
+    { id: "heart", label: "Heart", glyph: "❤" },
+  ];
+
+  function applyLook(car, look) {
+    if (!car) return null;
+    const out = Object.assign({}, car);
+    if (look && look.body) out.body = look.body;
+    if (look && look.accent) out.accent = look.accent;
+    if (look && look.cabin) out.cabin = look.cabin;
+    out.sticker = look && look.sticker ? look.sticker : "";
+    return out;
+  }
+
+  function stickerGlyph(id) {
+    const s = STICKERS.find(function (x) { return x.id === id; });
+    return s ? s.glyph : "";
+  }
+
   function carMarkup(car, opts) {
     opts = opts || {};
     const size = opts.size || "md";
-    if (size === "lg") {
-      return (
-        '<div class="toy3d style-' + car.style + '" style="--body:' + car.body +
-        ";--accent:" + car.accent + ";--cabin:" + car.cabin + '" aria-hidden="true">' +
-        '<div class="toy3d-shadow"></div>' +
-        '<div class="toy3d-body">' +
-        '<div class="face front"></div>' +
-        '<div class="face back"></div>' +
-        '<div class="face left"></div>' +
-        '<div class="face right"></div>' +
-        '<div class="face top"></div>' +
-        '<div class="face bottom"></div>' +
-        '<div class="toy3d-cabin">' +
-        '<div class="face front"></div><div class="face back"></div>' +
-        '<div class="face left"></div><div class="face right"></div>' +
-        '<div class="face top"></div>' +
-        "</div>" +
-        '<div class="toy3d-stripe"></div>' +
-        '<div class="toy3d-wheel w1"></div><div class="toy3d-wheel w2"></div>' +
-        '<div class="toy3d-wheel w3"></div><div class="toy3d-wheel w4"></div>' +
-        "</div></div>"
-      );
-    }
+    const w = size === "lg" ? 220 : size === "sm" ? 92 : 140;
+    const h = Math.round(w * 0.48);
+    const sticker = car.sticker ? stickerGlyph(car.sticker) : "";
+    const spoiler = car.style === "racer" || car.style === "muscle" || car.style === "hotrod";
     return (
-      '<div class="toy-car size-' + size + " style-" + car.style + '" style="--body:' + car.body +
-      ";--accent:" + car.accent + ";--cabin:" + car.cabin + '" aria-hidden="true">' +
-      '<div class="toy-shadow"></div>' +
-      '<div class="toy-body">' +
-      '<div class="toy-cabin"></div>' +
-      '<div class="toy-stripe"></div>' +
-      '<div class="toy-light front"></div>' +
-      '<div class="toy-light rear"></div>' +
-      '<div class="toy-spoiler"></div>' +
-      '<div class="toy-wheel fl"></div>' +
-      '<div class="toy-wheel fr"></div>' +
-      '<div class="toy-wheel rl"></div>' +
-      '<div class="toy-wheel rr"></div>' +
-      "</div></div>"
+      '<svg class="diecast size-' + size + '" viewBox="0 0 160 76" width="' + w + '" height="' + h + '" aria-hidden="true">' +
+      '<ellipse cx="80" cy="68" rx="58" ry="5" fill="rgba(40,24,8,0.22)"/>' +
+      (spoiler
+        ? '<path d="M18 30 L8 18 L22 22 Z" fill="' + car.accent + '"/>'
+        : "") +
+      '<path d="M22 46 C24 34 34 28 48 26 L62 18 C70 14 92 14 104 20 L124 28 C140 32 146 38 146 46 L146 52 C146 56 142 58 136 58 L28 58 C22 58 20 54 22 46 Z" fill="' + car.body + '"/>' +
+      '<path d="M64 20 C72 16 90 16 100 22 L112 30 L58 30 Z" fill="' + car.cabin + '"/>' +
+      '<path d="M68 22 C74 19 88 19 96 23 L104 29 L64 29 Z" fill="#dbeafe" opacity="0.9"/>' +
+      '<rect x="70" y="34" width="28" height="6" rx="2" fill="' + car.accent + '"/>' +
+      '<circle cx="142" cy="42" r="3" fill="#fde68a"/>' +
+      '<circle cx="26" cy="44" r="2.5" fill="#fb7185"/>' +
+      '<circle cx="48" cy="58" r="11" fill="#1f2937"/>' +
+      '<circle cx="48" cy="58" r="5" fill="#d1d5db"/>' +
+      '<circle cx="118" cy="58" r="11" fill="#1f2937"/>' +
+      '<circle cx="118" cy="58" r="5" fill="#d1d5db"/>' +
+      (sticker
+        ? '<text x="84" y="46" text-anchor="middle" font-size="12">' + sticker + "</text>"
+        : "") +
+      "</svg>"
     );
   }
 
   function createViewer(root) {
-    let yaw = -28;
-    let pitch = 12;
+    let yaw = 0.7;
+    let pitch = 0.35;
+    let dist = 4.2;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
+    let pinch0 = 0;
+    let dist0 = 4.2;
     let raf = 0;
     let auto = true;
+    let car = null;
+    let canvas = null;
+    let ctx = null;
 
-    function apply() {
-      const stage = root.querySelector(".car3d-stage");
-      if (!stage) return;
-      stage.style.transform = "rotateX(" + pitch + "deg) rotateY(" + yaw + "deg)";
+    function resize() {
+      if (!canvas) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.max(280, Math.floor(rect.width * dpr));
+      canvas.height = Math.max(200, Math.floor(rect.height * dpr));
+    }
+
+    function project(x, y, z) {
+      const cy = Math.cos(yaw);
+      const sy = Math.sin(yaw);
+      const cp = Math.cos(pitch);
+      const sp = Math.sin(pitch);
+      let x1 = x * cy - z * sy;
+      let z1 = x * sy + z * cy;
+      let y1 = y * cp - z1 * sp;
+      let z2 = y * sp + z1 * cp;
+      const f = 280 / (dist + z2);
+      return {
+        x: canvas.width / 2 + x1 * f,
+        y: canvas.height * 0.58 - y1 * f,
+        z: z2,
+        s: f,
+      };
+    }
+
+    function face(pts, fill) {
+      ctx.beginPath();
+      pts.forEach(function (p, i) {
+        const q = project(p[0], p[1], p[2]);
+        if (i === 0) ctx.moveTo(q.x, q.y);
+        else ctx.lineTo(q.x, q.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = fill;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.18)";
+      ctx.stroke();
+    }
+
+    function drawWheel(x, z) {
+      const c = project(x, 0.18, z);
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(6, 0.22 * c.s), 0, Math.PI * 2);
+      ctx.fillStyle = "#111827";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(3, 0.1 * c.s), 0, Math.PI * 2);
+      ctx.fillStyle = "#e5e7eb";
+      ctx.fill();
+    }
+
+    function draw() {
+      if (!ctx || !car) return;
+      const w = canvas.width;
+      const h = canvas.height;
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, "#dbeafe");
+      g.addColorStop(1, "#fef3c7");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+
+      // ground shadow
+      ctx.fillStyle = "rgba(30,20,10,0.18)";
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h * 0.78, w * 0.28, h * 0.06, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const body = car.body;
+      const accent = car.accent;
+      const cabin = car.cabin;
+      // body box
+      const L = 1.55, Ww = 0.7, Hb = 0.38;
+      face([[-L, 0.22, -Ww], [L, 0.22, -Ww], [L, 0.22 + Hb, -Ww], [-L, 0.22 + Hb, -Ww]], body);
+      face([[-L, 0.22, Ww], [L, 0.22, Ww], [L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, Ww]], body);
+      face([[-L, 0.22, -Ww], [-L, 0.22, Ww], [-L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, -Ww]], body);
+      face([[L, 0.22, -Ww], [L, 0.22, Ww], [L, 0.22 + Hb, Ww], [L, 0.22 + Hb, -Ww]], body);
+      face([[-L, 0.22 + Hb, -Ww], [L, 0.22 + Hb, -Ww], [L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, Ww]], accent);
+      // cabin
+      face([[-0.15, 0.6, -0.48], [0.7, 0.6, -0.48], [0.55, 1.05, -0.42], [-0.05, 1.05, -0.42]], cabin);
+      face([[-0.15, 0.6, 0.48], [0.7, 0.6, 0.48], [0.55, 1.05, 0.42], [-0.05, 1.05, 0.42]], cabin);
+      face([[-0.05, 1.05, -0.42], [0.55, 1.05, -0.42], [0.55, 1.05, 0.42], [-0.05, 1.05, 0.42]], "#dbeafe");
+      face([[0.7, 0.6, -0.48], [0.7, 0.6, 0.48], [0.55, 1.05, 0.42], [0.55, 1.05, -0.42]], "#bfdbfe");
+      // stripe
+      face([[-0.2, 0.61, -0.08], [0.9, 0.61, -0.08], [0.9, 0.61, 0.08], [-0.2, 0.61, 0.08]], accent);
+      drawWheel(-0.85, 0.72);
+      drawWheel(0.9, 0.72);
+      drawWheel(-0.85, -0.72);
+      drawWheel(0.9, -0.72);
+
+      if (car.sticker) {
+        const p = project(0.2, 0.55, 0.72);
+        ctx.font = Math.round(22 * (canvas.width / 400)) + "px sans-serif";
+        ctx.fillText(stickerGlyph(car.sticker), p.x, p.y);
+      }
     }
 
     function tick() {
-      if (auto && !dragging) {
-        yaw += 0.45;
-        apply();
-      }
+      if (auto && !dragging) yaw += 0.012;
+      draw();
       raf = requestAnimationFrame(tick);
     }
 
+    function pinchDist(e) {
+      const a = e.touches[0];
+      const b = e.touches[1];
+      const dx = a.clientX - b.clientX;
+      const dy = a.clientY - b.clientY;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+
     function onDown(e) {
-      dragging = true;
       auto = false;
+      if (e.touches && e.touches.length === 2) {
+        pinch0 = pinchDist(e);
+        dist0 = dist;
+        dragging = false;
+        return;
+      }
+      dragging = true;
       const pt = e.touches ? e.touches[0] : e;
       lastX = pt.clientX;
       lastY = pt.clientY;
     }
     function onMove(e) {
+      if (e.touches && e.touches.length === 2 && pinch0) {
+        const d = pinchDist(e);
+        dist = Math.max(2.4, Math.min(7.5, dist0 * (pinch0 / d)));
+        e.preventDefault();
+        return;
+      }
       if (!dragging) return;
       const pt = e.touches ? e.touches[0] : e;
-      yaw += (pt.clientX - lastX) * 0.45;
-      pitch = Math.max(-20, Math.min(35, pitch - (pt.clientY - lastY) * 0.3));
+      yaw += (pt.clientX - lastX) * 0.01;
+      pitch = Math.max(-0.2, Math.min(1.15, pitch + (pt.clientY - lastY) * 0.008));
       lastX = pt.clientX;
       lastY = pt.clientY;
-      apply();
       e.preventDefault();
     }
     function onUp() {
       dragging = false;
+      pinch0 = 0;
+    }
+    function onWheel(e) {
+      auto = false;
+      dist = Math.max(2.4, Math.min(7.5, dist + e.deltaY * 0.004));
+      e.preventDefault();
     }
 
-    root.addEventListener("mousedown", onDown);
-    root.addEventListener("touchstart", onDown, { passive: true });
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("touchmove", onMove, { passive: false });
-    window.addEventListener("mouseup", onUp);
-    window.addEventListener("touchend", onUp);
-
     return {
-      show: function (car) {
+      show: function (next) {
+        car = next;
         root.innerHTML =
-          '<div class="car3d-world">' +
-          '<div class="car3d-stage">' +
-          carMarkup(car, { size: "lg" }) +
-          "</div></div>" +
-          '<p class="car3d-hint">Drag to spin · ' + car.name + "</p>";
-        yaw = -28;
-        pitch = 12;
+          '<div class="car3d-world"><canvas class="car3d-canvas" aria-label="3D car"></canvas></div>' +
+          '<p class="car3d-hint">Spin · pinch · zoom</p>";
+        canvas = root.querySelector("canvas");
+        ctx = canvas.getContext("2d");
+        yaw = 0.7;
+        pitch = 0.35;
+        dist = 4.2;
         auto = true;
-        apply();
+        resize();
+        canvas.addEventListener("mousedown", onDown);
+        canvas.addEventListener("touchstart", onDown, { passive: true });
+        canvas.addEventListener("wheel", onWheel, { passive: false });
+        window.addEventListener("mousemove", onMove);
+        window.addEventListener("touchmove", onMove, { passive: false });
+        window.addEventListener("mouseup", onUp);
+        window.addEventListener("touchend", onUp);
+        window.addEventListener("resize", resize);
         if (!raf) tick();
       },
       stop: function () {
         if (raf) cancelAnimationFrame(raf);
         raf = 0;
+        window.removeEventListener("mousemove", onMove);
+        window.removeEventListener("touchmove", onMove);
+        window.removeEventListener("mouseup", onUp);
+        window.removeEventListener("touchend", onUp);
+        window.removeEventListener("resize", resize);
       },
     };
   }
@@ -431,12 +568,14 @@
   }
 
   global.WMCars = {
-    PAINTS: PAINTS,
     carForLevel: carForLevel,
     carById: carById,
     carMarkup: carMarkup,
     createViewer: createViewer,
     startRace: startRace,
+    applyLook: applyLook,
+    STICKERS: STICKERS,
+    PAINTS: PAINTS,
     NITRO_FOR_RACE: 10,
   };
 })(window);

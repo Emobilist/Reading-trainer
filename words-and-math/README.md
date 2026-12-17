@@ -2,8 +2,8 @@
 
 Offline-friendly educational web app for iPad Safari.
 
-- **Math Trainer** — ~6 years old (Grade 1–2): **59 levels** from numbers through 1×1, bonds, division, stories, and legend bosses — with Merktricks / Eselbrücken
-- **Letters** — ~4 years old: **59 levels** — alphabet with picture cues, word families, themes, rhymes, and letter bosses
+- **Math Trainer** — ~6 years old (Grade 1–2): **100 levels** from numbers through 1×1, bonds, division, stories, and legend bosses — with Merktricks / Eselbrücken
+- **Letters** — ~4 years old: **100 levels** — alphabet with picture cues, word families, themes, rhymes, and letter bosses
 - Tap the name chip to rename; tap ★ / 🔥 for a celebration animation + sound
 
 ## Open on iPad
