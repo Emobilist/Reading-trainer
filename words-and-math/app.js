@@ -417,33 +417,25 @@
     });
   }
 
-  function bindRaceButton(btn) {
-    let timer = 0;
-    let held = false;
-    btn.addEventListener("pointerdown", function () {
-      held = false;
-      clearTimeout(timer);
-      timer = setTimeout(function () {
-        held = true;
-        openRaceCode();
-      }, 700);
-    });
-    function stopHold() {
-      clearTimeout(timer);
-    }
-    btn.addEventListener("pointerup", stopHold);
-    btn.addEventListener("pointerleave", stopHold);
-    btn.addEventListener("pointercancel", stopHold);
-    btn.addEventListener("contextmenu", function (e) {
-      e.preventDefault();
-    });
-    btn.addEventListener("click", function (e) {
-      if (held) {
-        e.preventDefault();
-        held = false;
+  function bindStartRaceButton(btn) {
+    let taps = 0;
+    let tapTimer = 0;
+    btn.addEventListener("click", function () {
+      const canStart = state.practiceRace || state.progress.nitros >= Cars.NITRO_FOR_RACE;
+      if (canStart && ownedCarObjects().length) {
+        beginRace();
         return;
       }
-      openRaceLobby();
+      taps += 1;
+      clearTimeout(tapTimer);
+      if (taps >= 3) {
+        taps = 0;
+        openRaceCode();
+        return;
+      }
+      tapTimer = setTimeout(function () {
+        taps = 0;
+      }, 2500);
     });
   }
 
@@ -484,7 +476,7 @@
       els.startRaceBtn.disabled = true;
     } else if (!canRace) {
       els.raceGate.textContent = `You need ${Cars.NITRO_FOR_RACE} nitros to race. Keep your streak going!`;
-      els.startRaceBtn.disabled = true;
+      els.startRaceBtn.disabled = false;
     } else {
       els.raceGate.textContent = state.practiceRace
         ? "Practice race. Pick a car, then start."
@@ -1038,7 +1030,7 @@
     $("mathModeBtn").addEventListener("click", () => openMode("math"));
     $("lettersModeBtn").addEventListener("click", () => openMode("letters"));
     $("garageBtn").addEventListener("click", openGarage);
-    bindRaceButton($("raceBtn"));
+    $("raceBtn").addEventListener("click", openRaceLobby);
     $("timesBtn").addEventListener("click", openTimes);
     $("backHubFromTimes").addEventListener("click", () => {
       showScreen("hub");
@@ -1048,7 +1040,7 @@
       showScreen("hub");
       renderHub();
     });
-    bindRaceButton($("garageRaceBtn"));
+    $("garageRaceBtn").addEventListener("click", openRaceLobby);
     $("raceCodeOk").addEventListener("click", submitRaceCode);
     $("raceCodeCancel").addEventListener("click", closeRaceCode);
     $("raceCodeInput").addEventListener("keydown", function (e) {
@@ -1059,7 +1051,7 @@
       showScreen("hub");
       renderHub();
     });
-    els.startRaceBtn.addEventListener("click", beginRace);
+    bindStartRaceButton(els.startRaceBtn);
     $("raceLeftBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(-1));
     $("raceLeftBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
     $("raceLeftBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
