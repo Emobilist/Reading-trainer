@@ -479,8 +479,8 @@
       els.startRaceBtn.disabled = false;
     } else {
       els.raceGate.textContent = state.practiceRace
-        ? "Practice race. Pick a car, then start."
-        : "Pick a car from your case, then start the 3D race.";
+        ? "Practice race. Collect letters, numbers, and nitro on the track!"
+        : "Collect letters, numbers, and nitro. Pick a car, then start.";
       els.startRaceBtn.disabled = false;
     }
     els.racePick.innerHTML = cars
@@ -523,15 +523,30 @@
     stopRace();
     state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
       state.progress.racesPlayed += 1;
+      const letters = result.letters || 0;
+      const numbers = result.numbers || 0;
+      const nitrosPicked = result.nitrosPicked || 0;
+      if (letters + numbers > 0) {
+        state.progress.totalStars += letters + numbers;
+      }
+      if (nitrosPicked > 0) {
+        state.progress.nitros += nitrosPicked;
+      }
       if (result.place === 1) {
         state.progress.racesWon += 1;
+        state.progress.nitros += 1;
         grantRacePrize();
       }
       saveProgress();
+      updateChrome();
       els.raceDoneBtn.hidden = false;
-      speak(result.title);
+      const lootBits = [];
+      if (letters) lootBits.push(letters + " letters");
+      if (numbers) lootBits.push(numbers + " numbers");
+      if (nitrosPicked) lootBits.push(nitrosPicked + " extra nitros");
+      speak(result.title + (lootBits.length ? ". You collected " + lootBits.join(", ") : ""));
     });
-    speak("Race! Steer left and right.");
+    speak("Race! Steer left and right. Grab letters, numbers, and nitro.");
   }
 
   function renderLevels() {
@@ -1052,13 +1067,29 @@
       renderHub();
     });
     bindStartRaceButton(els.startRaceBtn);
-    $("raceLeftBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(-1));
-    $("raceLeftBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceLeftBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceRightBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(1));
-    $("raceRightBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceRightBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceBoostBtn").addEventListener("click", () => state.raceHandle && state.raceHandle.pulseBoost());
+    function bindSteerBtn(btn, dir) {
+      const down = (e) => {
+        e.preventDefault();
+        if (btn.setPointerCapture && e.pointerId != null) {
+          try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        if (state.raceHandle) state.raceHandle.setSteer(dir);
+      };
+      const up = (e) => {
+        e.preventDefault();
+        if (state.raceHandle) state.raceHandle.setSteer(0);
+      };
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("lostpointercapture", up);
+    }
+    bindSteerBtn($("raceLeftBtn"), -1);
+    bindSteerBtn($("raceRightBtn"), 1);
+    $("raceBoostBtn").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (state.raceHandle) state.raceHandle.pulseBoost();
+    });
     els.raceDoneBtn.addEventListener("click", () => {
       stopRace();
       openRaceLobby();
@@ -1103,6 +1134,25 @@
       showScreen("welcome");
       speak("Welcome to Words and Math. Type a Math name and a Letters name.");
     }
+
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get("practice") === "1") {
+        state.practiceRace = true;
+        if (!state.progress.nameMath) {
+          state.progress.nameMath = "Tester";
+          state.progress.nameLetters = "Tester";
+        }
+        if (!state.progress.cars.length && C.MATH_LEVELS[0]) {
+          const id = "math-" + C.MATH_LEVELS[0].id;
+          state.progress.cars.push(id);
+          state.progress.selectedCarId = id;
+        }
+        saveProgress();
+        showScreen("race");
+        openRaceLobby();
+      }
+    } catch (e) {}
   }
 
   document.addEventListener("DOMContentLoaded", bind);
@@ -1120,6 +1170,8 @@
     state,
     startLevel,
     answer,
+    beginRace,
+    openRaceLobby,
     generateMathQuestion: C.generateMathQuestion,
     generateLetterQuestion: C.generateLetterQuestion,
     MATH_LEVELS: C.MATH_LEVELS,

@@ -1666,10 +1666,30 @@ button {
   font-weight: 700;
 }
 
-.race-clock {
-  align-self: center;
+.race-hud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 4px;
   font-weight: 800;
   color: var(--ink);
+}
+
+.race-clock,
+.race-nitro-hud,
+.race-loot-hud {
+  font-size: 0.95rem;
+}
+
+.race-nitro-hud {
+  color: #b45309;
+}
+
+.race-loot-hud {
+  color: var(--ink-soft);
+  font-size: 0.85rem;
 }
 
 .race-lobby,

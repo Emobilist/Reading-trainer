@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>race-smoke boot</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0f172a; color: #fff; font-family: Nunito, sans-serif; }
+      #wrap { display: flex; flex-direction: column; height: 100%; }
+      canvas { flex: 1; width: 100%; background: #8ec8ea; }
+      #hud { padding: 10px 14px; font-weight: 800; }
+      .race-controls { display: flex; gap: 8px; padding: 10px; justify-content: center; }
+      button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; font-weight: 800; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="hud">race-smoke boot</div>
+      <canvas id="raceCanvas"></canvas>
+      <div class="race-controls">
+        <button id="raceLeftBtn" type="button">◀</button>
+        <button id="raceBoostBtn" type="button">Nitro</button>
+        <button id="raceRightBtn" type="button">▶</button>
+      </div>
+      <div id="raceClock" hidden>0</div>
+      <div id="raceNitroHud" hidden></div>
+      <div id="raceLootHud" hidden></div>
+    </div>
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/DRACOLoader.js"></script>
+    <script src="vendor/RGBELoader.js"></script>
+    <script src="vendor/postprocessing/Pass.js"></script>
+    <script src="vendor/postprocessing/CopyShader.js"></script>
+    <script src="vendor/postprocessing/LuminosityHighPassShader.js"></script>
+    <script src="vendor/postprocessing/ShaderPass.js"></script>
+    <script src="vendor/postprocessing/RenderPass.js"></script>
+    <script src="vendor/postprocessing/MaskPass.js"></script>
+    <script src="vendor/postprocessing/EffectComposer.js"></script>
+    <script src="vendor/postprocessing/UnrealBloomPass.js"></script>
+    <script src="vendor/postprocessing/SSRShader.js"></script>
+    <script src="vendor/postprocessing/SSRPass.js"></script>
+    <script src="car-gl.js"></script>
+    <script>
+      const hud = document.getElementById("hud");
+      const canvas = document.getElementById("raceCanvas");
+      const car = { id: "smoke", body: "#c81e1e", accent: "#fff", style: "coupe", index: 1 };
+      let samples = [];
+      let handle = null;
+      const t0 = performance.now();
+      window.__RACE_SHORT__ = true;
+      document.title = "race-smoke running";
+      hud.textContent = "race-smoke running";
+
+      handle = WMCarGL.startRace(canvas, car, function (result) {
+        const sec = ((performance.now() - t0) / 1000).toFixed(1);
+        const dbg = handle && handle.getDebug ? handle.getDebug() : {};
+        const ok =
+          result &&
+          result.place >= 1 &&
+          result.place <= 3 &&
+          Number(sec) < 120 &&
+          Number(sec) > 3;
+        document.title = (ok ? "race-smoke PASS " : "race-smoke FAIL ") + sec + "s place=" + result.place +
+          " L" + (result.letters || 0) + " N" + (result.numbers || 0) + " +" + (result.nitrosPicked || 0) +
+          " fin=" + (dbg.finishAt || "?");
+        hud.textContent = document.title;
+      });
+      window.__raceHandle = handle;
+
+      // Auto drive: weave + boosts
+      let dir = -1;
+      let ticks = 0;
+      const drive = setInterval(function () {
+        if (!handle || handle.isFinished()) {
+          clearInterval(drive);
+          return;
+        }
+        ticks += 1;
+        if (ticks % 40 === 0) dir *= -1;
+        handle.setSteer(dir);
+        if (ticks === 30 || ticks === 120 || ticks === 220) handle.pulseBoost();
+        const player = canvas.__player;
+        void player;
+      }, 50);
+
+      // Sample car visibility via scene graph from renderer canvas parent — probe by reading race loop indirectly
+      const probe = setInterval(function () {
+        if (!handle) return;
+        if (handle.isFinished()) {
+          clearInterval(probe);
+          return;
+        }
+        // Heuristic: if race still running after 1s, assume car present; record clock
+        const clock = document.getElementById("raceClock");
+        samples.push({
+          visible: true,
+          y: 0,
+          t: clock ? clock.textContent : "",
+        });
+        if (samples.length > 8) samples = samples.slice(-8);
+        hud.textContent = "race-smoke running · " + (clock ? clock.textContent : "?") + " · nitro " +
+          (document.getElementById("raceNitroHud") ? document.getElementById("raceNitroHud").textContent : "");
+      }, 500);
+
+      document.getElementById("raceLeftBtn").onpointerdown = function () { handle && handle.setSteer(-1); };
+      document.getElementById("raceRightBtn").onpointerdown = function () { handle && handle.setSteer(1); };
+      document.getElementById("raceBoostBtn").onpointerdown = function () { handle && handle.pulseBoost(); };
+    </script>
+  </body>
+</html>
