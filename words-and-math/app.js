@@ -479,8 +479,8 @@
       els.startRaceBtn.disabled = false;
     } else {
       els.raceGate.textContent = state.practiceRace
-        ? "Practice race. Pick a car, then start."
-        : "Pick a car from your case, then start the 3D race.";
+        ? "Practice race. Collect letters, numbers, and nitro on the track!"
+        : "Collect letters, numbers, and nitro. Pick a car, then start.";
       els.startRaceBtn.disabled = false;
     }
     els.racePick.innerHTML = cars
@@ -521,17 +521,43 @@
     els.raceStage.hidden = false;
     els.raceDoneBtn.hidden = true;
     stopRace();
-    state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
-      state.progress.racesPlayed += 1;
-      if (result.place === 1) {
-        state.progress.racesWon += 1;
-        grantRacePrize();
-      }
-      saveProgress();
-      els.raceDoneBtn.hidden = false;
-      speak(result.title);
+    // Wait for layout after unhide — critical on iPhone/iPad Safari
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (state.screen !== "race" || els.raceStage.hidden) return;
+        stopRace();
+        state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
+          state.progress.racesPlayed += 1;
+          const letters = result.letters || 0;
+          const numbers = result.numbers || 0;
+          const nitrosPicked = result.nitrosPicked || 0;
+          if (letters + numbers > 0) {
+            state.progress.totalStars += letters + numbers;
+          }
+          if (nitrosPicked > 0) {
+            state.progress.nitros += nitrosPicked;
+          }
+          if (result.place === 1) {
+            state.progress.racesWon += 1;
+            state.progress.nitros += 1;
+            grantRacePrize();
+          }
+          saveProgress();
+          updateChrome();
+          els.raceDoneBtn.hidden = false;
+          const lootBits = [];
+          if (letters) lootBits.push(letters + " letters");
+          if (numbers) lootBits.push(numbers + " numbers");
+          if (nitrosPicked) lootBits.push(nitrosPicked + " extra nitros");
+          speak(result.title + (lootBits.length ? ". You collected " + lootBits.join(", ") : ""));
+        });
+        if (state.raceHandle && state.raceHandle.resize) {
+          setTimeout(function () { state.raceHandle && state.raceHandle.resize(); }, 80);
+          setTimeout(function () { state.raceHandle && state.raceHandle.resize(); }, 300);
+        }
+      });
     });
-    speak("Race! Steer left and right.");
+    speak("Race! Steer left and right. Grab letters, numbers, and nitro.");
   }
 
   function renderLevels() {
@@ -1052,13 +1078,29 @@
       renderHub();
     });
     bindStartRaceButton(els.startRaceBtn);
-    $("raceLeftBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(-1));
-    $("raceLeftBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceLeftBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceRightBtn").addEventListener("pointerdown", () => state.raceHandle && state.raceHandle.setSteer(1));
-    $("raceRightBtn").addEventListener("pointerup", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceRightBtn").addEventListener("pointerleave", () => state.raceHandle && state.raceHandle.setSteer(0));
-    $("raceBoostBtn").addEventListener("click", () => state.raceHandle && state.raceHandle.pulseBoost());
+    function bindSteerBtn(btn, dir) {
+      const down = (e) => {
+        e.preventDefault();
+        if (btn.setPointerCapture && e.pointerId != null) {
+          try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+        }
+        if (state.raceHandle) state.raceHandle.setSteer(dir);
+      };
+      const up = (e) => {
+        e.preventDefault();
+        if (state.raceHandle) state.raceHandle.setSteer(0);
+      };
+      btn.addEventListener("pointerdown", down);
+      btn.addEventListener("pointerup", up);
+      btn.addEventListener("pointercancel", up);
+      btn.addEventListener("lostpointercapture", up);
+    }
+    bindSteerBtn($("raceLeftBtn"), -1);
+    bindSteerBtn($("raceRightBtn"), 1);
+    $("raceBoostBtn").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (state.raceHandle) state.raceHandle.pulseBoost();
+    });
     els.raceDoneBtn.addEventListener("click", () => {
       stopRace();
       openRaceLobby();
@@ -1090,6 +1132,21 @@
       if (q) speak(q.speak, { slow: state.mode === "letters", high: state.mode === "letters" });
     });
     $("voiceBtn").addEventListener("click", toggleVoice);
+    const hardReloadBtn = $("hardReloadBtn");
+    if (hardReloadBtn) hardReloadBtn.addEventListener("click", hardReloadApp);
+    const versionTag = $("appVersion");
+    if (versionTag) {
+      versionTag.setAttribute("role", "button");
+      versionTag.tabIndex = 0;
+      versionTag.title = "Tap to hard reload the newest version";
+      versionTag.addEventListener("click", hardReloadApp);
+      versionTag.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          hardReloadApp();
+        }
+      });
+    }
     $("modalAgain").addEventListener("click", () => closeModal("again"));
     $("modalLevels").addEventListener("click", () => closeModal("levels"));
     $("modalHub").addEventListener("click", () => closeModal("hub"));
@@ -1103,6 +1160,49 @@
       showScreen("welcome");
       speak("Welcome to Words and Math. Type a Math name and a Letters name.");
     }
+
+    try {
+      const params = new URLSearchParams(location.search);
+      if (params.get("practice") === "1") {
+        state.practiceRace = true;
+        if (!state.progress.nameMath) {
+          state.progress.nameMath = "Tester";
+          state.progress.nameLetters = "Tester";
+        }
+        if (!state.progress.cars.length && C.MATH_LEVELS[0]) {
+          const id = "math-" + C.MATH_LEVELS[0].id;
+          state.progress.cars.push(id);
+          state.progress.selectedCarId = id;
+        }
+        saveProgress();
+        showScreen("race");
+        openRaceLobby();
+      }
+    } catch (e) {}
+  }
+
+  function hardReloadApp() {
+    const go = function () {
+      const url = new URL(location.href);
+      url.searchParams.set("v", String(Date.now()));
+      location.replace(url.toString());
+    };
+    const tasks = [];
+    if ("serviceWorker" in navigator) {
+      tasks.push(
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {})
+      );
+    }
+    if (window.caches && caches.keys) {
+      tasks.push(
+        caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {})
+      );
+    }
+    Promise.all(tasks).then(go).catch(go);
   }
 
   document.addEventListener("DOMContentLoaded", bind);
@@ -1115,11 +1215,15 @@
     }).catch(function () {});
   }
 
+  window.WMHardReload = hardReloadApp;
+
   // Expose for the testing bot in-browser
   window.WMApp = {
     state,
     startLevel,
     answer,
+    beginRace,
+    openRaceLobby,
     generateMathQuestion: C.generateMathQuestion,
     generateLetterQuestion: C.generateLetterQuestion,
     MATH_LEVELS: C.MATH_LEVELS,

@@ -24,7 +24,7 @@
       <header class="topbar">
         <div class="brand">
           <h1>Words & Math</h1>
-          <span class="tag" id="appVersion">Version 26</span>
+          <span class="tag" id="appVersion">Version 29</span>
         </div>
         <div class="stats">
           <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
@@ -33,6 +33,9 @@
           <button type="button" class="chip chip-btn" id="nitroCount" aria-label="Nitros">⚡ 0</button>
           <button class="btn btn-ghost voice-toggle active" id="voiceBtn" type="button" aria-pressed="true" title="Toggle voice">
             🔊 Voice
+          </button>
+          <button class="btn btn-mint" id="hardReloadBtn" type="button" title="Clear cache and load the newest version">
+            ↻ Neu laden
           </button>
         </div>
       </header>
@@ -145,10 +148,14 @@
           </div>
           <div class="race-stage" id="raceStage" hidden>
             <canvas id="raceCanvas" aria-label="3D race track"></canvas>
-            <div id="raceClock" class="race-clock">0.0 s</div>
+            <div class="race-hud" id="raceHud">
+              <div id="raceClock" class="race-clock">0.0 s</div>
+              <div id="raceNitroHud" class="race-nitro-hud">⚡ 3</div>
+              <div id="raceLootHud" class="race-loot-hud">A 0 · 1 0 · +0 nitro</div>
+            </div>
             <div class="race-controls">
               <button class="btn btn-secondary" id="raceLeftBtn" type="button">◀</button>
-              <button class="btn btn-mint" id="raceBoostBtn" type="button">Nitro boost</button>
+              <button class="btn btn-mint" id="raceBoostBtn" type="button">Nitro ×3</button>
               <button class="btn btn-secondary" id="raceRightBtn" type="button">▶</button>
               <button class="btn btn-primary" id="raceDoneBtn" type="button" hidden>Done</button>
             </div>
