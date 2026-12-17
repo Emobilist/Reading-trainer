@@ -160,30 +160,13 @@
       };
     }
 
-    function face(pts, fill) {
-      ctx.beginPath();
-      pts.forEach(function (p, i) {
-        const q = project(p[0], p[1], p[2]);
-        if (i === 0) ctx.moveTo(q.x, q.y);
-        else ctx.lineTo(q.x, q.y);
-      });
-      ctx.closePath();
-      ctx.fillStyle = fill;
-      ctx.fill();
-      ctx.strokeStyle = "rgba(0,0,0,0.18)";
-      ctx.stroke();
-    }
-
-    function drawWheel(x, z) {
-      const c = project(x, 0.18, z);
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, Math.max(6, 0.22 * c.s), 0, Math.PI * 2);
-      ctx.fillStyle = "#111827";
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, Math.max(3, 0.1 * c.s), 0, Math.PI * 2);
-      ctx.fillStyle = "#e5e7eb";
-      ctx.fill();
+    function shade(hex, amt) {
+      const n = parseInt(String(hex).replace("#", ""), 16);
+      if (!isFinite(n)) return hex;
+      const r = Math.max(0, Math.min(255, (n >> 16) + amt));
+      const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + amt));
+      const b = Math.max(0, Math.min(255, (n & 255) + amt));
+      return "rgb(" + r + "," + g + "," + b + ")";
     }
 
     function draw() {
@@ -191,44 +174,105 @@
       const w = canvas.width;
       const h = canvas.height;
       const g = ctx.createLinearGradient(0, 0, 0, h);
-      g.addColorStop(0, "#dbeafe");
-      g.addColorStop(1, "#fef3c7");
+      g.addColorStop(0, "#9fd4f2");
+      g.addColorStop(0.55, "#e7f6ff");
+      g.addColorStop(1, "#f6e7c8");
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, w, h);
 
-      // ground shadow
-      ctx.fillStyle = "rgba(30,20,10,0.18)";
+      ctx.fillStyle = "rgba(40, 28, 12, 0.2)";
       ctx.beginPath();
-      ctx.ellipse(w / 2, h * 0.78, w * 0.28, h * 0.06, 0, 0, Math.PI * 2);
+      ctx.ellipse(w / 2, h * 0.8, w * 0.3, h * 0.055, 0, 0, Math.PI * 2);
       ctx.fill();
 
       const body = car.body;
       const accent = car.accent;
       const cabin = car.cabin;
-      // body box
-      const L = 1.55, Ww = 0.7, Hb = 0.38;
-      face([[-L, 0.22, -Ww], [L, 0.22, -Ww], [L, 0.22 + Hb, -Ww], [-L, 0.22 + Hb, -Ww]], body);
-      face([[-L, 0.22, Ww], [L, 0.22, Ww], [L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, Ww]], body);
-      face([[-L, 0.22, -Ww], [-L, 0.22, Ww], [-L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, -Ww]], body);
-      face([[L, 0.22, -Ww], [L, 0.22, Ww], [L, 0.22 + Hb, Ww], [L, 0.22 + Hb, -Ww]], body);
-      face([[-L, 0.22 + Hb, -Ww], [L, 0.22 + Hb, -Ww], [L, 0.22 + Hb, Ww], [-L, 0.22 + Hb, Ww]], accent);
+      const items = [];
+
+      function addFace(pts, fill) {
+        let z = 0;
+        pts.forEach(function (p) {
+          z += project(p[0], p[1], p[2]).z;
+        });
+        items.push({ z: z / pts.length, pts: pts, fill: fill });
+      }
+
+      function box(x0, x1, y0, y1, z0, z1, fill) {
+        addFace([[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], shade(fill, -18));
+        addFace([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], fill);
+        addFace([[x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0]], shade(fill, -28));
+        addFace([[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], shade(fill, 12));
+        addFace([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], shade(fill, 22));
+        addFace([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], shade(fill, -40));
+      }
+
+      // chassis + body
+      box(-1.45, 1.45, 0.16, 0.34, -0.62, 0.62, shade(body, -25));
+      box(-1.35, 1.5, 0.32, 0.62, -0.58, 0.58, body);
+      // hood and trunk
+      box(0.55, 1.48, 0.58, 0.7, -0.52, 0.52, shade(body, 8));
+      box(-1.35, -0.35, 0.58, 0.72, -0.52, 0.52, shade(body, 4));
       // cabin
-      face([[-0.15, 0.6, -0.48], [0.7, 0.6, -0.48], [0.55, 1.05, -0.42], [-0.05, 1.05, -0.42]], cabin);
-      face([[-0.15, 0.6, 0.48], [0.7, 0.6, 0.48], [0.55, 1.05, 0.42], [-0.05, 1.05, 0.42]], cabin);
-      face([[-0.05, 1.05, -0.42], [0.55, 1.05, -0.42], [0.55, 1.05, 0.42], [-0.05, 1.05, 0.42]], "#dbeafe");
-      face([[0.7, 0.6, -0.48], [0.7, 0.6, 0.48], [0.55, 1.05, 0.42], [0.55, 1.05, -0.42]], "#bfdbfe");
+      box(-0.28, 0.52, 0.68, 1.08, -0.46, 0.46, cabin);
+      addFace([[-0.18, 0.78, 0.47], [0.42, 0.78, 0.47], [0.34, 1.02, 0.47], [-0.12, 1.02, 0.47]], "#dbeafe");
+      addFace([[-0.18, 0.78, -0.47], [0.42, 0.78, -0.47], [0.34, 1.02, -0.47], [-0.12, 1.02, -0.47]], "#bfdbfe");
+      addFace([[0.53, 0.78, -0.4], [0.53, 0.78, 0.4], [0.4, 1.02, 0.36], [0.4, 1.02, -0.36]], "#e0f2fe");
       // stripe
-      face([[-0.2, 0.61, -0.08], [0.9, 0.61, -0.08], [0.9, 0.61, 0.08], [-0.2, 0.61, 0.08]], accent);
-      drawWheel(-0.85, 0.72);
-      drawWheel(0.9, 0.72);
-      drawWheel(-0.85, -0.72);
-      drawWheel(0.9, -0.72);
+      addFace([[-1.1, 0.63, -0.08], [1.2, 0.63, -0.08], [1.2, 0.63, 0.08], [-1.1, 0.63, 0.08]], accent);
+      // spoiler
+      if (car.style === "racer" || car.style === "muscle") {
+        box(-1.42, -1.22, 0.72, 0.82, -0.5, 0.5, accent);
+      }
+      // lights
+      addFace([[1.5, 0.4, 0.28], [1.5, 0.4, 0.48], [1.5, 0.52, 0.48], [1.5, 0.52, 0.28]], "#fde68a");
+      addFace([[1.5, 0.4, -0.48], [1.5, 0.4, -0.28], [1.5, 0.52, -0.28], [1.5, 0.52, -0.48]], "#fde68a");
+      addFace([[-1.36, 0.4, 0.28], [-1.36, 0.4, 0.48], [-1.36, 0.52, 0.48], [-1.36, 0.52, 0.28]], "#fb7185");
+      addFace([[-1.36, 0.4, -0.48], [-1.36, 0.4, -0.28], [-1.36, 0.52, -0.28], [-1.36, 0.52, -0.48]], "#fb7185");
+
+      [[-0.85, 0.62], [0.95, 0.62], [-0.85, -0.62], [0.95, -0.62]].forEach(function (wh) {
+        const c = project(wh[0], 0.28, wh[1]);
+        items.push({ z: c.z, wheel: c });
+      });
 
       if (car.sticker) {
-        const p = project(0.2, 0.55, 0.72);
-        ctx.font = Math.round(22 * (canvas.width / 400)) + "px sans-serif";
-        ctx.fillText(stickerGlyph(car.sticker), p.x, p.y);
+        const p = project(0.1, 0.5, 0.6);
+        items.push({ z: p.z + 0.01, sticker: p });
       }
+
+      items.sort(function (a, b) { return b.z - a.z; });
+      items.forEach(function (it) {
+        if (it.wheel) {
+          const r = Math.max(7, 0.26 * it.wheel.s);
+          ctx.beginPath();
+          ctx.ellipse(it.wheel.x, it.wheel.y, r * 0.72, r, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "#111827";
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(it.wheel.x, it.wheel.y, r * 0.32, r * 0.42, 0, 0, Math.PI * 2);
+          ctx.fillStyle = "#e5e7eb";
+          ctx.fill();
+          return;
+        }
+        if (it.sticker) {
+          ctx.font = Math.round(26 * (canvas.width / 420)) + "px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(stickerGlyph(car.sticker), it.sticker.x, it.sticker.y);
+          ctx.textAlign = "left";
+          return;
+        }
+        ctx.beginPath();
+        it.pts.forEach(function (p, i) {
+          const q = project(p[0], p[1], p[2]);
+          if (i === 0) ctx.moveTo(q.x, q.y);
+          else ctx.lineTo(q.x, q.y);
+        });
+        ctx.closePath();
+        ctx.fillStyle = it.fill;
+        ctx.fill();
+        ctx.strokeStyle = "rgba(0,0,0,0.16)";
+        ctx.stroke();
+      });
     }
 
     function tick() {
@@ -268,7 +312,7 @@
       if (!dragging) return;
       const pt = e.touches ? e.touches[0] : e;
       yaw += (pt.clientX - lastX) * 0.01;
-      pitch = Math.max(-0.2, Math.min(1.15, pitch + (pt.clientY - lastY) * 0.008));
+      pitch = Math.max(-0.85, Math.min(1.25, pitch + (pt.clientY - lastY) * 0.008));
       lastX = pt.clientX;
       lastY = pt.clientY;
       e.preventDefault();
@@ -288,7 +332,7 @@
         car = next;
         root.innerHTML =
           '<div class="car3d-world"><canvas class="car3d-canvas" aria-label="3D car"></canvas></div>' +
-          '<p class="car3d-hint">Spin · pinch · zoom</p>";
+          '<p class="car3d-hint">Spin · pinch · zoom</p>';
         canvas = root.querySelector("canvas");
         ctx = canvas.getContext("2d");
         yaw = 0.7;
