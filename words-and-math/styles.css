@@ -1666,6 +1666,12 @@ button {
   font-weight: 700;
 }
 
+.race-clock {
+  align-self: center;
+  font-weight: 800;
+  color: var(--ink);
+}
+
 .race-lobby,
 .race-stage {
   flex: 1 1 auto;

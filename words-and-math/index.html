@@ -24,7 +24,7 @@
       <header class="topbar">
         <div class="brand">
           <h1>Words & Math</h1>
-          <span class="tag" id="appVersion">Version 25</span>
+          <span class="tag" id="appVersion">Version 26</span>
         </div>
         <div class="stats">
           <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
@@ -145,6 +145,7 @@
           </div>
           <div class="race-stage" id="raceStage" hidden>
             <canvas id="raceCanvas" aria-label="3D race track"></canvas>
+            <div id="raceClock" class="race-clock">0.0 s</div>
             <div class="race-controls">
               <button class="btn btn-secondary" id="raceLeftBtn" type="button">◀</button>
               <button class="btn btn-mint" id="raceBoostBtn" type="button">Nitro boost</button>
@@ -273,6 +274,7 @@
 
     <script src="levelpacks.js"></script>
     <script src="curriculum.js"></script>
+    <script src="vendor/cannon.min.js"></script>
     <script src="vendor/three.min.js"></script>
     <script src="vendor/GLTFLoader.js"></script>
     <script src="vendor/DRACOLoader.js"></script>
@@ -285,6 +287,10 @@
     <script src="vendor/postprocessing/MaskPass.js"></script>
     <script src="vendor/postprocessing/EffectComposer.js"></script>
     <script src="vendor/postprocessing/UnrealBloomPass.js"></script>
+    <script src="vendor/postprocessing/SSRShader.js"></script>
+    <script src="vendor/postprocessing/SSRPass.js"></script>
+    <script src="vendor/postprocessing/AfterimageShader.js"></script>
+    <script src="vendor/postprocessing/AfterimagePass.js"></script>
     <script src="car-gl.js"></script>
     <script src="cars.js"></script>
     <script src="app.js"></script>

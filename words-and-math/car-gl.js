@@ -529,13 +529,130 @@
     return wheels;
   }
 
-  function makeBloom(renderer, scene, camera) {
+  function makeBloom(renderer, scene, camera, road) {
     if (!THREE.EffectComposer || !THREE.UnrealBloomPass) return null;
+    const size = canvasSize(renderer);
     const composer = new THREE.EffectComposer(renderer);
     composer.addPass(new THREE.RenderPass(scene, camera));
-    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(canvasSize(renderer).w, canvasSize(renderer).h), 0.55, 0.4, 0.82);
-    composer.addPass(bloom);
+    if (THREE.SSRPass && road) {
+      try {
+        const ssr = new THREE.SSRPass({
+          renderer: renderer,
+          scene: scene,
+          camera: camera,
+          width: size.w,
+          height: size.h,
+          selects: [road],
+        });
+        ssr.opacity = 0.35;
+        ssr.maxDistance = 12;
+        composer.addPass(ssr);
+      } catch (e) {}
+    }
+    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.48, 0.35, 0.78));
+    if (THREE.AfterimagePass) {
+      const blur = new THREE.AfterimagePass();
+      blur.uniforms.damp.value = 0.72;
+      composer.addPass(blur);
+    }
     return composer;
+  }
+
+  function makeRacePhysics() {
+    if (typeof CANNON === "undefined") return null;
+    const world = new CANNON.World();
+    world.gravity.set(0, -18, 0);
+    world.broadphase = new CANNON.SAPBroadphase(world);
+    world.defaultContactMaterial.friction = 0.4;
+    const ground = new CANNON.Body({ mass: 0 });
+    ground.addShape(new CANNON.Plane());
+    ground.quaternion.setFromAxisAngle(new CANNON.Vec3(1, 0, 0), -Math.PI / 2);
+    world.addBody(ground);
+    [-4.3, 4.3].forEach(function (x) {
+      const wall = new CANNON.Body({ mass: 0 });
+      wall.addShape(new CANNON.Box(new CANNON.Vec3(0.2, 1, 120)));
+      wall.position.set(x, 1, -100);
+      world.addBody(wall);
+    });
+    const chassis = new CANNON.Body({ mass: 180 });
+    chassis.addShape(new CANNON.Box(new CANNON.Vec3(0.85, 0.35, 1.7)));
+    chassis.position.set(0, 0.9, 0);
+    chassis.angularDamping = 0.6;
+    const vehicle = new CANNON.RaycastVehicle({
+      chassisBody: chassis,
+      indexRightAxis: 0,
+      indexUpAxis: 1,
+      indexForwardAxis: 2,
+    });
+    const wheel = {
+      radius: 0.34,
+      directionLocal: new CANNON.Vec3(0, -1, 0),
+      suspensionStiffness: 36,
+      suspensionRestLength: 0.32,
+      frictionSlip: 2.2,
+      dampingRelaxation: 2.3,
+      dampingCompression: 4.4,
+      maxSuspensionForce: 100000,
+      rollInfluence: 0.02,
+      axleLocal: new CANNON.Vec3(1, 0, 0),
+      chassisConnectionPointLocal: new CANNON.Vec3(),
+      maxSuspensionTravel: 0.28,
+      customSlidingRotationalSpeed: -30,
+      useCustomSlidingRotationalSpeed: true,
+    };
+    [[-0.75, 1.15], [0.75, 1.15], [-0.75, -1.15], [0.75, -1.15]].forEach(function (p) {
+      wheel.chassisConnectionPointLocal.set(p[0], -0.1, p[1]);
+      vehicle.addWheel(wheel);
+    });
+    vehicle.addToWorld(world);
+    return { world: world, vehicle: vehicle, chassis: chassis };
+  }
+
+  function raceAudio() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return { setSpeed: function () {}, boost: function () {}, stop: function () {} };
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.value = 70;
+    gain.gain.value = 0.03;
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start();
+    return {
+      setSpeed: function (speed) {
+        osc.frequency.setTargetAtTime(60 + speed * 18, ctx.currentTime, 0.08);
+      },
+      boost: function () {
+        const beep = ctx.createOscillator();
+        const g = ctx.createGain();
+        beep.frequency.value = 220;
+        g.gain.value = 0.05;
+        beep.connect(g);
+        g.connect(ctx.destination);
+        beep.start();
+        beep.stop(ctx.currentTime + 0.18);
+      },
+      stop: function () {
+        try { osc.stop(); ctx.close(); } catch (e) {}
+      },
+    };
+  }
+
+  function addGlowLights(group) {
+    const brake = new THREE.MeshStandardMaterial({ color: 0xff3030, emissive: 0xff2020, emissiveIntensity: 2.4 });
+    const head = new THREE.MeshStandardMaterial({ color: 0xfff4cc, emissive: 0xffe08a, emissiveIntensity: 1.8 });
+    [[-0.45, 0.38, 1.55], [0.45, 0.38, 1.55]].forEach(function (p) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.06), head);
+      lamp.position.set(p[0], p[1], p[2]);
+      group.add(lamp);
+    });
+    [[-0.45, 0.4, -1.55], [0.45, 0.4, -1.55]].forEach(function (p) {
+      const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.06), brake);
+      lamp.position.set(p[0], p[1], p[2]);
+      group.add(lamp);
+    });
   }
 
   function canvasSize(renderer) {
@@ -564,7 +681,7 @@
 
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(7.4, 220),
-      new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x8d939c, roughness: 0.42, metalness: 0.18 })
+      new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x9aa3ad, roughness: 0.18, metalness: 0.42 })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.y = 0.01;
@@ -621,6 +738,7 @@
       player = obj;
       player.rotation.y = player.userData.faceYaw || 0;
       playerWheels = collectWheels(player);
+      addGlowLights(player);
       scene.add(player);
     });
     loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
@@ -649,21 +767,39 @@
       if (composer) composer.setSize(canvasSize(renderer).w, canvasSize(renderer).h);
     }
     resize();
-    composer = makeBloom(renderer, scene, camera);
+    composer = makeBloom(renderer, scene, camera, road);
+    const physics = makeRacePhysics();
+    const audio = raceAudio();
+    const startedAt = performance.now();
+    addGlowLights(player);
     window.addEventListener("resize", resize);
 
     function tick() {
       if (!running) return;
       if (!finished) {
-        if (keys.left) x -= 0.08;
-        if (keys.right) x += 0.08;
-        x = Math.max(-2.4, Math.min(2.4, x));
         const spd = 0.55 + (boost > 0 ? 0.28 : 0);
+        if (physics) {
+          const steer = (keys.left ? 0.38 : 0) + (keys.right ? -0.38 : 0);
+          physics.vehicle.setSteeringValue(steer, 0);
+          physics.vehicle.setSteeringValue(steer, 1);
+          const force = boost > 0 ? -2200 : -1500;
+          physics.vehicle.applyEngineForce(force, 2);
+          physics.vehicle.applyEngineForce(force, 3);
+          physics.world.step(1 / 60);
+          x = physics.chassis.position.x;
+          dist = Math.max(0, -physics.chassis.position.z);
+          player.position.copy(physics.chassis.position);
+          player.quaternion.copy(physics.chassis.quaternion);
+          player.rotateY(player.userData.faceYaw || 0);
+        } else {
+          if (keys.left) x -= 0.08;
+          if (keys.right) x += 0.08;
+          x = Math.max(-2.4, Math.min(2.4, x));
+          dist += spd;
+          player.position.set(x, 0, -dist);
+          player.rotation.y = (player.userData.faceYaw || 0) + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
+        }
         if (boost > 0) boost--;
-        dist += spd;
-        player.position.set(x, Math.sin(dist * 3.2) * 0.012, -dist);
-        player.rotation.y = (player.userData.faceYaw || 0) + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
-        player.rotation.z = keys.left ? 0.045 : keys.right ? -0.045 : player.rotation.z * 0.82;
         playerWheels.forEach(function (wheel) { wheel.rotateX(spd * 1.8); });
         rivals.forEach(function (r) {
           r.z -= r.speed;
@@ -672,6 +808,9 @@
         });
         camera.fov = boost > 0 ? 62 : 55;
         camera.updateProjectionMatrix();
+        audio.setSpeed(spd + (boost > 0 ? 0.3 : 0));
+        const clock = document.getElementById("raceClock");
+        if (clock) clock.textContent = ((performance.now() - startedAt) / 1000).toFixed(1) + " s";
         if (dist >= finishAt) {
           finished = true;
           const place = 1 + rivals.filter(function (r) { return -r.z >= dist; }).length;
@@ -706,7 +845,7 @@
         keys.left = dir < 0;
         keys.right = dir > 0;
       },
-      pulseBoost: function () { boost = 36; },
+      pulseBoost: function () { boost = 36; audio.boost(); },
       isFinished: function () { return finished; },
       stop: function () {
         running = false;
@@ -714,6 +853,7 @@
         window.removeEventListener("resize", resize);
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
+        audio.stop();
         renderer.dispose();
       },
     };
