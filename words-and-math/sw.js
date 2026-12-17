@@ -1,4 +1,4 @@
-const CACHE = "words-and-math-v20";
+const CACHE = "words-and-math-v21";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./vendor/DRACOLoader.js", "./vendor/RGBELoader.js", "./vendor/draco/draco_decoder.js", "./vendor/draco/draco_decoder.wasm", "./vendor/draco/draco_wasm_wrapper.js", "./models/ferrari.glb", "./models/concept.glb", "./textures/venice_sunset_1k.hdr"];
 
 self.addEventListener("install", (event) => {
@@ -15,15 +15,12 @@ self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetched = fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put(req, copy));
-          return res;
-        })
-        .catch(() => cached);
-      return cached || fetched;
-    })
+    fetch(req)
+      .then((res) => {
+        const copy = res.clone();
+        caches.open(CACHE).then((c) => c.put(req, copy));
+        return res;
+      })
+      .catch(() => caches.match(req))
   );
 });
