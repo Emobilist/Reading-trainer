@@ -371,24 +371,55 @@
     scene.add(rim);
   }
 
-  function makeRenderer(canvas) {
-    const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.shadowMap.enabled = true;
+  function isAppleTouch() {
+    try {
+      const ua = navigator.userAgent || "";
+      return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function preferSimpleRaceGfx() {
+    // EffectComposer / SSR / heavy HDRI often blank or haze-out on iOS Safari
+    return isAppleTouch() || (typeof window !== "undefined" && window.innerWidth < 900);
+  }
+
+  function makeRenderer(canvas, opts) {
+    opts = opts || {};
+    const simple = !!opts.simple;
+    const renderer = new THREE.WebGLRenderer({
+      canvas: canvas,
+      antialias: !simple,
+      alpha: false,
+      powerPreference: simple ? "low-power" : "high-performance",
+      failIfMajorPerformanceCaveat: false,
+    });
+    const maxRatio = simple ? 1.5 : 2;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+    renderer.shadowMap.enabled = !simple;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = simple ? 1.0 : 1.05;
     return renderer;
   }
 
   function fit(renderer, camera, canvas) {
+    const parent = canvas.parentElement;
     const rect = canvas.getBoundingClientRect();
-    const w = Math.max(280, Math.floor(rect.width));
-    const h = Math.max(180, Math.floor(rect.height));
+    let w = Math.floor(rect.width);
+    let h = Math.floor(rect.height);
+    if (w < 64 && parent) w = Math.floor(parent.clientWidth || parent.getBoundingClientRect().width);
+    if (h < 64 && parent) h = Math.floor(parent.clientHeight || parent.getBoundingClientRect().height);
+    w = Math.max(280, w || 280);
+    h = Math.max(220, h || 220);
     renderer.setSize(w, h, false);
+    canvas.style.width = "100%";
+    canvas.style.height = "100%";
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    return { w: w, h: h };
   }
 
   function createViewer(root) {
@@ -530,27 +561,32 @@
   }
 
   function makeBloom(renderer, scene, camera, road) {
+    if (preferSimpleRaceGfx()) return null;
     if (!THREE.EffectComposer || !THREE.UnrealBloomPass) return null;
-    const size = canvasSize(renderer);
-    const composer = new THREE.EffectComposer(renderer);
-    composer.addPass(new THREE.RenderPass(scene, camera));
-    if (THREE.SSRPass && road) {
-      try {
-        const ssr = new THREE.SSRPass({
-          renderer: renderer,
-          scene: scene,
-          camera: camera,
-          width: size.w,
-          height: size.h,
-          selects: [road],
-        });
-        ssr.opacity = 0.22;
-        ssr.maxDistance = 10;
-        composer.addPass(ssr);
-      } catch (e) {}
+    try {
+      const size = canvasSize(renderer);
+      const composer = new THREE.EffectComposer(renderer);
+      composer.addPass(new THREE.RenderPass(scene, camera));
+      if (THREE.SSRPass && road && !preferSimpleRaceGfx()) {
+        try {
+          const ssr = new THREE.SSRPass({
+            renderer: renderer,
+            scene: scene,
+            camera: camera,
+            width: size.w,
+            height: size.h,
+            selects: [road],
+          });
+          ssr.opacity = 0.18;
+          ssr.maxDistance = 10;
+          composer.addPass(ssr);
+        } catch (e) {}
+      }
+      composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.18, 0.45, 0.88));
+      return composer;
+    } catch (e) {
+      return null;
     }
-    composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.22, 0.45, 0.86));
-    return composer;
   }
 
   function makeNoiseBuffer(ctx, seconds) {
@@ -757,14 +793,16 @@
   }
 
   function startRace(canvas, car, onDone) {
-    const renderer = makeRenderer(canvas);
-    renderer.toneMappingExposure = 0.82;
+    const simple = preferSimpleRaceGfx();
+    const renderer = makeRenderer(canvas, { simple: simple });
+    renderer.toneMappingExposure = simple ? 1.05 : 0.88;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9ec9e8);
-    scene.fog = new THREE.Fog(0x9ec9e8, 36, 95);
+    // Never use HDRI as race background — on iOS that alone looks like empty fog/ocean
+    scene.background = new THREE.Color(0x87c4e8);
+    scene.fog = new THREE.Fog(0x87c4e8, 42, 110);
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
     addLights(scene);
-    applyStudio(renderer, scene, false);
+    if (!simple) applyStudio(renderer, scene, false);
     let composer = null;
 
     let finishAt = 160;
@@ -903,15 +941,24 @@
     const SIM_DT = 1 / 30;
 
     function resize() {
-      fit(renderer, camera, canvas);
-      if (composer) composer.setSize(canvasSize(renderer).w, canvasSize(renderer).h);
+      const size = fit(renderer, camera, canvas);
+      if (composer) composer.setSize(size.w, size.h);
     }
     resize();
-    composer = makeBloom(renderer, scene, camera, road);
+    composer = simple ? null : makeBloom(renderer, scene, camera, road);
+    if (composer) {
+      // If composer dies on first frame, fall back to direct render forever
+      try {
+        composer.render();
+      } catch (e) {
+        composer = null;
+      }
+    }
     const audio = raceAudio();
     const startedAt = performance.now();
-    addGlowLights(player);
+    if (!simple) addGlowLights(player);
     window.addEventListener("resize", resize);
+    window.addEventListener("orientationchange", resize);
 
     function updateHud() {
       const clock = document.getElementById("raceClock");
@@ -1021,18 +1068,23 @@
     function renderFrame() {
       if (!running) return;
       catchUp();
-      camera.position.set(x * 0.28, 2.2, -dist + 6.8);
-      camera.lookAt(x, 0.5, -dist - 5);
+      camera.position.set(x * 0.28, 2.35, -dist + 7.2);
+      camera.lookAt(x, 0.55, -dist - 5);
       try {
         if (composer) composer.render();
         else renderer.render(scene, camera);
       } catch (err) {
+        composer = null;
         try { renderer.render(scene, camera); } catch (e2) {}
       }
       raf = requestAnimationFrame(renderFrame);
     }
 
     updateHud();
+    // Relayout a few times — iOS often reports 0-height canvas on the first paint after unhide
+    [0, 50, 150, 400].forEach(function (ms) {
+      setTimeout(resize, ms);
+    });
     simTimer = setInterval(catchUp, 50);
     raf = requestAnimationFrame(renderFrame);
 
@@ -1052,6 +1104,34 @@
     window.addEventListener("keydown", kd);
     window.addEventListener("keyup", ku);
 
+    // Touch / pointer drag on the canvas itself (iPhone / iPad)
+    let dragId = null;
+    function onCanvasPointerDown(e) {
+      dragId = e.pointerId;
+      try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+      const mid = canvas.getBoundingClientRect().left + canvas.getBoundingClientRect().width / 2;
+      keys.left = e.clientX < mid - 12;
+      keys.right = e.clientX > mid + 12;
+      e.preventDefault();
+    }
+    function onCanvasPointerMove(e) {
+      if (dragId == null || e.pointerId !== dragId) return;
+      const mid = canvas.getBoundingClientRect().left + canvas.getBoundingClientRect().width / 2;
+      keys.left = e.clientX < mid - 12;
+      keys.right = e.clientX > mid + 12;
+    }
+    function onCanvasPointerUp(e) {
+      if (dragId != null && e.pointerId !== dragId) return;
+      dragId = null;
+      keys.left = false;
+      keys.right = false;
+    }
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("pointerdown", onCanvasPointerDown);
+    canvas.addEventListener("pointermove", onCanvasPointerMove);
+    canvas.addEventListener("pointerup", onCanvasPointerUp);
+    canvas.addEventListener("pointercancel", onCanvasPointerUp);
+
     return {
       setSteer: function (dir) {
         keys.left = dir < 0;
@@ -1065,17 +1145,32 @@
         updateHud();
         return true;
       },
+      resize: resize,
       isFinished: function () { return finished; },
       getDebug: function () {
-        return { dist: dist, finishAt: finishAt, x: x, nitroCharges: nitroCharges, lettersGot: lettersGot, numbersGot: numbersGot };
+        return {
+          dist: dist,
+          finishAt: finishAt,
+          x: x,
+          nitroCharges: nitroCharges,
+          lettersGot: lettersGot,
+          numbersGot: numbersGot,
+          simple: simple,
+          size: canvasSize(renderer),
+        };
       },
       stop: function () {
         running = false;
         if (raf) cancelAnimationFrame(raf);
         if (simTimer) clearInterval(simTimer);
         window.removeEventListener("resize", resize);
+        window.removeEventListener("orientationchange", resize);
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
+        canvas.removeEventListener("pointerdown", onCanvasPointerDown);
+        canvas.removeEventListener("pointermove", onCanvasPointerMove);
+        canvas.removeEventListener("pointerup", onCanvasPointerUp);
+        canvas.removeEventListener("pointercancel", onCanvasPointerUp);
         audio.stop();
         renderer.dispose();
       },

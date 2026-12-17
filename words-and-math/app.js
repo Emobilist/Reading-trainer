@@ -521,30 +521,41 @@
     els.raceStage.hidden = false;
     els.raceDoneBtn.hidden = true;
     stopRace();
-    state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
-      state.progress.racesPlayed += 1;
-      const letters = result.letters || 0;
-      const numbers = result.numbers || 0;
-      const nitrosPicked = result.nitrosPicked || 0;
-      if (letters + numbers > 0) {
-        state.progress.totalStars += letters + numbers;
-      }
-      if (nitrosPicked > 0) {
-        state.progress.nitros += nitrosPicked;
-      }
-      if (result.place === 1) {
-        state.progress.racesWon += 1;
-        state.progress.nitros += 1;
-        grantRacePrize();
-      }
-      saveProgress();
-      updateChrome();
-      els.raceDoneBtn.hidden = false;
-      const lootBits = [];
-      if (letters) lootBits.push(letters + " letters");
-      if (numbers) lootBits.push(numbers + " numbers");
-      if (nitrosPicked) lootBits.push(nitrosPicked + " extra nitros");
-      speak(result.title + (lootBits.length ? ". You collected " + lootBits.join(", ") : ""));
+    // Wait for layout after unhide — critical on iPhone/iPad Safari
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        if (state.screen !== "race" || els.raceStage.hidden) return;
+        stopRace();
+        state.raceHandle = Cars.startRace(els.raceCanvas, car, function (result) {
+          state.progress.racesPlayed += 1;
+          const letters = result.letters || 0;
+          const numbers = result.numbers || 0;
+          const nitrosPicked = result.nitrosPicked || 0;
+          if (letters + numbers > 0) {
+            state.progress.totalStars += letters + numbers;
+          }
+          if (nitrosPicked > 0) {
+            state.progress.nitros += nitrosPicked;
+          }
+          if (result.place === 1) {
+            state.progress.racesWon += 1;
+            state.progress.nitros += 1;
+            grantRacePrize();
+          }
+          saveProgress();
+          updateChrome();
+          els.raceDoneBtn.hidden = false;
+          const lootBits = [];
+          if (letters) lootBits.push(letters + " letters");
+          if (numbers) lootBits.push(numbers + " numbers");
+          if (nitrosPicked) lootBits.push(nitrosPicked + " extra nitros");
+          speak(result.title + (lootBits.length ? ". You collected " + lootBits.join(", ") : ""));
+        });
+        if (state.raceHandle && state.raceHandle.resize) {
+          setTimeout(function () { state.raceHandle && state.raceHandle.resize(); }, 80);
+          setTimeout(function () { state.raceHandle && state.raceHandle.resize(); }, 300);
+        }
+      });
     });
     speak("Race! Steer left and right. Grab letters, numbers, and nitro.");
   }
