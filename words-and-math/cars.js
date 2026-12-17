@@ -96,6 +96,14 @@
     const h = Math.round(w * 0.48);
     const sticker = car.sticker ? stickerGlyph(car.sticker) : "";
     const spoiler = car.style === "racer" || car.style === "muscle" || car.style === "hotrod";
+    if (global.WMCarGL && WMCarGL.available()) {
+      try {
+        const src = WMCarGL.thumb(car);
+        return '<img class="diecast-photo size-' + size + '" alt="" src="' + src + '"/>';
+      } catch (e) {
+        /* fall back to flat drawing */
+      }
+    }
     return (
       '<svg class="diecast size-' + size + '" viewBox="0 0 160 76" width="' + w + '" height="' + h + '" aria-hidden="true">' +
       '<ellipse cx="80" cy="68" rx="58" ry="5" fill="rgba(40,24,8,0.22)"/>' +
@@ -120,6 +128,7 @@
   }
 
   function createViewer(root) {
+    if (global.WMCarGL && WMCarGL.available()) return WMCarGL.createViewer(root);
     let yaw = 0.7;
     let pitch = 0.35;
     let dist = 4.2;
@@ -363,6 +372,7 @@
   }
 
   function startRace(canvas, car, onDone) {
+    if (global.WMCarGL && WMCarGL.available()) return WMCarGL.startRace(canvas, car, onDone);
     const ctx = canvas.getContext("2d");
     let running = true;
     let raf = 0;
