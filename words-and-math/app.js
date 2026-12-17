@@ -1132,6 +1132,21 @@
       if (q) speak(q.speak, { slow: state.mode === "letters", high: state.mode === "letters" });
     });
     $("voiceBtn").addEventListener("click", toggleVoice);
+    const hardReloadBtn = $("hardReloadBtn");
+    if (hardReloadBtn) hardReloadBtn.addEventListener("click", hardReloadApp);
+    const versionTag = $("appVersion");
+    if (versionTag) {
+      versionTag.setAttribute("role", "button");
+      versionTag.tabIndex = 0;
+      versionTag.title = "Tap to hard reload the newest version";
+      versionTag.addEventListener("click", hardReloadApp);
+      versionTag.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          hardReloadApp();
+        }
+      });
+    }
     $("modalAgain").addEventListener("click", () => closeModal("again"));
     $("modalLevels").addEventListener("click", () => closeModal("levels"));
     $("modalHub").addEventListener("click", () => closeModal("hub"));
@@ -1166,6 +1181,30 @@
     } catch (e) {}
   }
 
+  function hardReloadApp() {
+    const go = function () {
+      const url = new URL(location.href);
+      url.searchParams.set("v", String(Date.now()));
+      location.replace(url.toString());
+    };
+    const tasks = [];
+    if ("serviceWorker" in navigator) {
+      tasks.push(
+        navigator.serviceWorker.getRegistrations().then(function (regs) {
+          return Promise.all(regs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {})
+      );
+    }
+    if (window.caches && caches.keys) {
+      tasks.push(
+        caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {})
+      );
+    }
+    Promise.all(tasks).then(go).catch(go);
+  }
+
   document.addEventListener("DOMContentLoaded", bind);
   if (window.speechSynthesis) {
     window.speechSynthesis.onvoiceschanged = function () {};
@@ -1175,6 +1214,8 @@
       reg.update();
     }).catch(function () {});
   }
+
+  window.WMHardReload = hardReloadApp;
 
   // Expose for the testing bot in-browser
   window.WMApp = {
