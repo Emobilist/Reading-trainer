@@ -883,6 +883,9 @@ button {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    /* iPad + phone: clear the status bar even when safe-area reports 0 */
+    padding-top: max(56px, calc(18px + constant(safe-area-inset-top)));
+    padding-top: max(56px, calc(18px + env(safe-area-inset-top, 0px)));
     padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
 
@@ -1640,6 +1643,13 @@ button {
 
   .mode-grid {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .app {
+    padding-top: max(78px, calc(22px + constant(safe-area-inset-top)));
+    padding-top: max(78px, calc(22px + env(safe-area-inset-top, 0px)));
   }
 }
 
