@@ -32,6 +32,8 @@
         <div class="stats">
           <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
           <button type="button" class="chip chip-btn" id="streakCount" aria-label="Streak">🔥 0</button>
+          <button type="button" class="chip chip-btn" id="carCount" aria-label="Cars">🚗 0</button>
+          <button type="button" class="chip chip-btn" id="nitroCount" aria-label="Nitros">⚡ 0</button>
           <button class="btn btn-ghost voice-toggle active" id="voiceBtn" type="button" aria-pressed="true" title="Toggle voice">
             🔊 Voice
           </button>
@@ -48,9 +50,15 @@
               Math and Letters each have 59 levels — with voice, stars, pictures, and memory tricks
               that stick. Tap your name anytime to change it.
             </p>
-            <div class="name-row">
-              <label class="sr-only" for="nameInput">Your name</label>
-              <input id="nameInput" type="text" maxlength="24" placeholder="Type your name" autocomplete="nickname" />
+            <div class="name-grid">
+              <label class="name-field">
+                <span>Math name</span>
+                <input id="nameMathInput" type="text" maxlength="24" placeholder="e.g. Lou" autocomplete="nickname" />
+              </label>
+              <label class="name-field">
+                <span>Letters name</span>
+                <input id="nameLettersInput" type="text" maxlength="24" placeholder="e.g. Leo" autocomplete="nickname" />
+              </label>
               <button class="btn btn-primary" id="startBtn" type="button">Let's go</button>
             </div>
             <div class="badge-row" id="badgeRow" aria-live="polite"></div>
@@ -62,7 +70,7 @@
           <div class="hero-panel" style="margin-bottom: 16px">
             <div class="hero-kicker">Choose your path</div>
             <h2 id="hubHello">Hi!</h2>
-            <p>Pick Math Trainer or Letters. Your stars and badges stay with you.</p>
+            <p>Pick Math Trainer or Letters. Clear levels to win race cars for your wooden case.</p>
           </div>
           <div class="mode-grid">
             <button class="mode-card" id="mathModeBtn" type="button">
@@ -75,6 +83,55 @@
               <h3>Letters</h3>
               <p>59 levels for four-year-olds: letters, pictures, rhymes, words.</p>
             </button>
+            <button class="mode-card reward-card" id="garageBtn" type="button">
+              <span class="emoji" aria-hidden="true">🗄️</span>
+              <h3>Car Case</h3>
+              <p>Open your wooden setzkasten. Tap a car to see it in 3D.</p>
+            </button>
+            <button class="mode-card reward-card" id="raceBtn" type="button">
+              <span class="emoji" aria-hidden="true">🏁</span>
+              <h3>Race</h3>
+              <p>Need 10 nitros. Every 10-streak earns one nitro.</p>
+            </button>
+          </div>
+        </section>
+
+        <!-- Garage / Setzkasten -->
+        <section class="screen" data-screen="garage" aria-label="Car case">
+          <div class="toolbar">
+            <button class="btn btn-secondary" id="backHubFromGarage" type="button">← Home</button>
+            <div>
+              <strong>Car Case</strong>
+              <div id="garageSub" style="color: var(--ink-soft); font-size: 0.95rem"></div>
+            </div>
+            <button class="btn btn-mint" id="garageRaceBtn" type="button">Race</button>
+          </div>
+          <div class="setzkasten" id="setzkasten" aria-label="Wooden car display case"></div>
+        </section>
+
+        <!-- Race lobby -->
+        <section class="screen" data-screen="race" aria-label="Race">
+          <div class="toolbar">
+            <button class="btn btn-secondary" id="backHubFromRace" type="button">← Home</button>
+            <div>
+              <strong>Race</strong>
+              <div id="raceSub" style="color: var(--ink-soft); font-size: 0.95rem"></div>
+            </div>
+            <span></span>
+          </div>
+          <div class="race-lobby" id="raceLobby">
+            <p id="raceGate" class="race-gate"></p>
+            <div class="race-pick" id="racePick"></div>
+            <button class="btn btn-primary" id="startRaceBtn" type="button">Start 3D race</button>
+          </div>
+          <div class="race-stage" id="raceStage" hidden>
+            <canvas id="raceCanvas" aria-label="3D race track"></canvas>
+            <div class="race-controls">
+              <button class="btn btn-secondary" id="raceLeftBtn" type="button">◀</button>
+              <button class="btn btn-mint" id="raceBoostBtn" type="button">Nitro boost</button>
+              <button class="btn btn-secondary" id="raceRightBtn" type="button">▶</button>
+              <button class="btn btn-primary" id="raceDoneBtn" type="button" hidden>Done</button>
+            </div>
           </div>
         </section>
 
@@ -132,14 +189,32 @@
 
     <div class="overlay" id="renameOverlay" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
       <div class="modal">
-        <h2 id="renameTitle">Change name</h2>
-        <p>Type a new player name.</p>
-        <div class="name-row" style="justify-content: center">
-          <input id="renameInput" type="text" maxlength="24" placeholder="Your name" />
+        <h2 id="renameTitle">Change names</h2>
+        <p>Math and Letters can each have their own name.</p>
+        <div class="name-grid" style="justify-items: stretch">
+          <label class="name-field">
+            <span>Math name</span>
+            <input id="renameMathInput" type="text" maxlength="24" placeholder="Math name" />
+          </label>
+          <label class="name-field">
+            <span>Letters name</span>
+            <input id="renameLettersInput" type="text" maxlength="24" placeholder="Letters name" />
+          </label>
         </div>
         <div class="name-row" style="justify-content: center; margin-top: 12px">
           <button class="btn btn-primary" id="renameSave" type="button">Save</button>
           <button class="btn btn-ghost" id="renameCancel" type="button">Cancel</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="car3dOverlay" role="dialog" aria-modal="true" aria-labelledby="car3dTitle">
+      <div class="modal car3d-modal">
+        <h2 id="car3dTitle">Race car</h2>
+        <div id="car3dRoot" class="car3d-root"></div>
+        <div class="name-row" style="justify-content: center; margin-top: 12px">
+          <button class="btn btn-mint" id="car3dSelectBtn" type="button">Use for race</button>
+          <button class="btn btn-ghost" id="car3dCloseBtn" type="button">Close</button>
         </div>
       </div>
     </div>
@@ -156,6 +231,7 @@
 
     <script src="levelpacks.js"></script>
     <script src="curriculum.js"></script>
+    <script src="cars.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
