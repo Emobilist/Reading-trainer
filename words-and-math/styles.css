@@ -1190,7 +1190,7 @@ button {
   }
 }
 
-/* Wooden setzkasten — light pine grid like a wall display case */
+/* Wooden setzkasten — deep cubbies like a wall display case */
 .setzkasten {
   flex: 1 1 auto;
   min-height: 0;
@@ -1202,29 +1202,46 @@ button {
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  padding: 10px;
-  border-radius: 10px;
+  padding: 12px;
+  border-radius: 8px;
   background:
-    linear-gradient(180deg, #e8d3b0, #d7be96);
-  border: 10px solid #c9a97a;
+    repeating-linear-gradient(90deg, rgba(120, 78, 32, 0.05) 0 2px, transparent 2px 7px),
+    linear-gradient(180deg, #e7d0a8, #d2b48a 55%, #c4a274);
+  border: 14px solid #b88958;
   box-shadow:
-    inset 0 0 0 3px #efdcb8,
-    0 14px 30px rgba(90, 60, 20, 0.18);
+    inset 0 0 0 4px #f0dcb8,
+    inset 0 18px 24px rgba(90, 55, 20, 0.12),
+    0 18px 36px rgba(70, 42, 16, 0.28);
 }
 
 .case-cell {
   position: relative;
-  min-height: 92px;
-  border: 2px solid #c4a574;
+  min-height: 128px;
+  border-left: 7px solid #c49662;
+  border-right: 7px solid #a87848;
+  border-top: 8px solid #d7b48a;
+  border-bottom: 12px solid #b88854;
   background:
-    linear-gradient(180deg, #f3e4c8, #e7d2ae);
-  box-shadow: inset 0 8px 12px rgba(120, 80, 30, 0.08);
+    linear-gradient(180deg, rgba(255,255,255,0.18), transparent 28%),
+    linear-gradient(90deg, rgba(90, 55, 20, 0.16), transparent 18%, transparent 82%, rgba(70, 40, 12, 0.2)),
+    linear-gradient(180deg, #f6e7cc, #e8d2ae 62%, #dcc29a);
+  box-shadow:
+    inset 0 14px 18px rgba(80, 48, 16, 0.16),
+    inset 0 -10px 12px rgba(255, 244, 220, 0.35);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding: 6px 4px 4px;
+  padding: 8px 6px 8px;
   color: inherit;
+}
+
+.diecast-photo {
+  display: block;
+  width: min(100%, 168px);
+  height: auto;
+  filter: drop-shadow(0 8px 6px rgba(50, 30, 10, 0.28));
+  pointer-events: none;
 }
 
 .case-cell.filled {
@@ -1500,8 +1517,16 @@ button {
   box-shadow: inset 0 0 0 3px #166534, 0 0 10px rgba(43, 182, 115, 0.45);
 }
 
+.car3d-canvas {
+  width: 100%;
+  height: 240px;
+  display: block;
+  border-radius: 16px;
+  touch-action: none;
+}
+
 .car3d-world {
-  height: 200px;
+  height: 240px;
   display: grid;
   place-items: center;
   perspective: 700px;
@@ -1673,10 +1698,11 @@ button {
 .race-stage canvas {
   flex: 1 1 auto;
   width: 100%;
-  min-height: 220px;
+  min-height: 280px;
   border-radius: 18px;
-  background: #87ceeb;
+  background: #8ec8ea;
   touch-action: none;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35), 0 12px 28px rgba(20, 40, 60, 0.18);
 }
 
 .race-controls {
