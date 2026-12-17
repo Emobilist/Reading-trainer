@@ -1,0 +1,5 @@
+3D car models used by Words & Math
+
+- toy-car.glb — Khronos glTF Sample Assets, Toy Car. CC0 1.0. Guido Odendahl, Eric Chadwick.
+- muscle.glb, monster.glb, police.glb, firetruck.glb — Vuena, Free Low-Poly Toy Cars. CC0 1.0.
+- race.glb, sedan-sports.glb, hatchback.glb, kart.glb, suv.glb — Kenney Car Kit. CC0 1.0. https://kenney.nl

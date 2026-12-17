@@ -116,6 +116,91 @@
     return s;
   }
 
+  const MODEL_BY_STYLE = {
+    coupe: "models/toy-car.glb",
+    racer: "models/race.glb",
+    muscle: "models/muscle.glb",
+    truck: "models/monster.glb",
+    hotrod: "models/sedan-sports.glb",
+    wagon: "models/hatchback.glb",
+  };
+  const EXTRA_MODELS = ["models/kart.glb", "models/suv.glb", "models/police.glb", "models/firetruck.glb"];
+  const modelCache = {};
+  let loader = null;
+
+  function modelUrl(car) {
+    const style = (car && car.style) || "coupe";
+    if (car && car.index && car.index % 7 === 0) return EXTRA_MODELS[car.index % EXTRA_MODELS.length];
+    return MODEL_BY_STYLE[style] || MODEL_BY_STYLE.coupe;
+  }
+
+  function loadGltf(url) {
+    if (modelCache[url]) return modelCache[url];
+    if (!loader) loader = new THREE.GLTFLoader();
+    modelCache[url] = new Promise(function (resolve, reject) {
+      loader.load(url, resolve, undefined, reject);
+    });
+    return modelCache[url];
+  }
+
+  function tintModel(root, car) {
+    const paint = new THREE.Color(car.body || "#3b82f6");
+    root.traverse(function (obj) {
+      if (!obj.isMesh || !obj.material) return;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      const src = Array.isArray(obj.material) ? obj.material : [obj.material];
+      const next = src.map(function (mat) {
+        const m = mat.clone();
+        if (!m.color) return m;
+        const hsl = { h: 0, s: 0, l: 0 };
+        m.color.getHSL(hsl);
+        const label = ((m.name || "") + " " + (obj.name || "")).toLowerCase();
+        const glassy = (m.transparent && m.opacity < 0.85) || (m.transmission && m.transmission > 0.1);
+        const skip = /glass|window|tire|tyre|wheel|rim|chrome|light|lamp|cloth|fabric|interior|seat|black/.test(label);
+        if (glassy || skip || hsl.l < 0.18 || hsl.s < 0.12) return m;
+        m.color.copy(paint);
+        if (m.metalness !== undefined) m.metalness = Math.max(m.metalness, 0.35);
+        if (m.roughness !== undefined) m.roughness = Math.min(m.roughness, 0.38);
+        return m;
+      });
+      obj.material = Array.isArray(obj.material) ? next : next[0];
+    });
+  }
+
+  function normalizeModel(root) {
+    const box = new THREE.Box3().setFromObject(root);
+    const size = box.getSize(new THREE.Vector3());
+    const center = box.getCenter(new THREE.Vector3());
+    const longest = Math.max(size.x, size.y, size.z) || 1;
+    const scale = 2.4 / longest;
+    root.scale.setScalar(scale);
+    root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    const wrap = new THREE.Group();
+    wrap.add(root);
+    return wrap;
+  }
+
+  function loadCarModel(car) {
+    const url = modelUrl(car);
+    return loadGltf(url).then(function (gltf) {
+      const root = gltf.scene.clone(true);
+      const drop = [];
+      root.traverse(function (obj) {
+        if (!obj.isMesh) return;
+        const label = ((obj.name || "") + " " + ((obj.material && obj.material.name) || "")).toLowerCase();
+        if (/cloth|fabric|ground|plane|floor|shadow/.test(label)) drop.push(obj);
+      });
+      drop.forEach(function (obj) {
+        if (obj.parent) obj.parent.remove(obj);
+      });
+      tintModel(root, car);
+      return normalizeModel(root);
+    }).catch(function () {
+      return buildCar(car);
+    });
+  }
+
   function buildCar(car) {
     const root = new THREE.Group();
     const style = car.style || "coupe";
@@ -244,7 +329,7 @@
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
     return renderer;
@@ -340,9 +425,11 @@
         floor.rotation.x = -Math.PI / 2;
         floor.receiveShadow = true;
         scene.add(floor);
-        carObj = buildCar(car);
-        scene.add(carObj);
         fit(renderer, camera, canvas);
+        loadCarModel(car).then(function (obj) {
+          carObj = obj;
+          scene.add(carObj);
+        });
         canvas.addEventListener("mousedown", onDown);
         canvas.addEventListener("touchstart", onDown, { passive: true });
         canvas.addEventListener("wheel", onWheel, { passive: false });
@@ -422,15 +509,35 @@
     sun.position.set(-12, 10, -30);
     scene.add(sun);
 
-    const player = buildCar(car);
+    let player = buildCar(car);
     scene.add(player);
     const rivals = [
-      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "coupe" }), x: -1.6, z: -8, speed: 0.42 },
+      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.6, z: -8, speed: 0.42 },
       { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.6, z: -12, speed: 0.46 },
     ];
     rivals.forEach(function (r) {
       r.mesh.position.set(r.x, 0, r.z);
       scene.add(r.mesh);
+    });
+    loadCarModel(car).then(function (obj) {
+      scene.remove(player);
+      player = obj;
+      player.rotation.y = Math.PI;
+      scene.add(player);
+    });
+    loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
+      scene.remove(rivals[0].mesh);
+      rivals[0].mesh = obj;
+      rivals[0].mesh.rotation.y = Math.PI;
+      rivals[0].mesh.position.set(rivals[0].x, 0, rivals[0].z);
+      scene.add(rivals[0].mesh);
+    });
+    loadCarModel({ body: "#38bdf8", style: "muscle", index: 3 }).then(function (obj) {
+      scene.remove(rivals[1].mesh);
+      rivals[1].mesh = obj;
+      rivals[1].mesh.rotation.y = Math.PI;
+      rivals[1].mesh.position.set(rivals[1].x, 0, rivals[1].z);
+      scene.add(rivals[1].mesh);
     });
 
     let x = 0, dist = 0, boost = 0, finished = false, raf = 0, running = true;
@@ -451,7 +558,7 @@
         if (boost > 0) boost--;
         dist += spd;
         player.position.set(x, 0, -dist);
-        player.rotation.y = (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
+        player.rotation.y = Math.PI + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
         rivals.forEach(function (r) {
           r.z -= r.speed;
           r.mesh.position.z = r.z;
@@ -504,6 +611,13 @@
 
   function thumb(car) {
     const key = [car.id, car.body, car.accent, car.sticker || "", car.style].join("|");
+    if (thumbs[key]) return Promise.resolve(thumbs[key]);
+    return loadCarModel(car).then(function (model) {
+      return renderThumb(car, model, key);
+    });
+  }
+
+  function renderThumb(car, model, key) {
     if (thumbs[key]) return thumbs[key];
     if (!thumbRenderer) {
       const c = document.createElement("canvas");
@@ -513,7 +627,7 @@
       thumbRenderer.setPixelRatio(1);
       thumbRenderer.setSize(320, 180, false);
       thumbRenderer.shadowMap.enabled = true;
-      thumbRenderer.outputColorSpace = THREE.SRGBColorSpace;
+      thumbRenderer.outputEncoding = THREE.sRGBEncoding;
       thumbRenderer.toneMapping = THREE.ACESFilmicToneMapping;
     }
     const scene = new THREE.Scene();
@@ -530,11 +644,28 @@
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
-    scene.add(buildCar(car));
+    scene.add(model);
     thumbRenderer.render(scene, camera);
     const url = thumbRenderer.domElement.toDataURL("image/png");
     thumbs[key] = url;
     return url;
+  }
+
+  function paintThumbs(container) {
+    const imgs = container.querySelectorAll("img.diecast-photo");
+    imgs.forEach(function (img) {
+      const car = {
+        id: img.dataset.id,
+        body: img.dataset.body,
+        accent: img.dataset.accent,
+        style: img.dataset.style,
+        index: Number(img.dataset.index || 0),
+        sticker: img.dataset.sticker || "",
+      };
+      thumb(car).then(function (src) {
+        img.src = src;
+      });
+    });
   }
 
   global.WMCarGL = {
@@ -542,5 +673,6 @@
     createViewer: createViewer,
     startRace: startRace,
     thumb: thumb,
+    paintThumbs: paintThumbs,
   };
 })(window);

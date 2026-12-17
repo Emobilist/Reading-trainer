@@ -97,12 +97,10 @@
     const sticker = car.sticker ? stickerGlyph(car.sticker) : "";
     const spoiler = car.style === "racer" || car.style === "muscle" || car.style === "hotrod";
     if (global.WMCarGL && WMCarGL.available()) {
-      try {
-        const src = WMCarGL.thumb(car);
-        return '<img class="diecast-photo size-' + size + '" alt="" src="' + src + '"/>';
-      } catch (e) {
-        /* fall back to flat drawing */
-      }
+      return '<img class="diecast-photo size-' + size + '" alt="" data-id="' + (car.id || "") +
+        '" data-body="' + car.body + '" data-accent="' + (car.accent || "") +
+        '" data-style="' + (car.style || "coupe") + '" data-index="' + (car.index || 0) +
+        '" data-sticker="' + (car.sticker || "") + '"/>';
     }
     return (
       '<svg class="diecast size-' + size + '" viewBox="0 0 160 76" width="' + w + '" height="' + h + '" aria-hidden="true">' +
@@ -627,6 +625,9 @@
     carMarkup: carMarkup,
     createViewer: createViewer,
     startRace: startRace,
+    paintThumbs: function (container) {
+      if (global.WMCarGL && WMCarGL.paintThumbs) WMCarGL.paintThumbs(container);
+    },
     applyLook: applyLook,
     STICKERS: STICKERS,
     PAINTS: PAINTS,
