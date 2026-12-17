@@ -948,9 +948,29 @@ button {
   }
 
   [data-screen="hub"] .mode-grid {
-    align-content: start;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    align-content: stretch;
+    grid-auto-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  [data-screen="hub"] .mode-card {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  [data-screen="hub"] .mode-card .emoji {
+    font-size: 1.15rem;
+    margin-bottom: 2px;
+  }
+
+  [data-screen="hub"] .mode-card h3 {
+    font-size: 1.05rem;
+  }
+
+  [data-screen="hub"] .mode-card p {
+    display: none;
   }
 
   [data-screen="hub"] .hero-panel {
