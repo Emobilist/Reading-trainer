@@ -1648,6 +1648,14 @@ button {
   font-weight: 700;
 }
 
+.model-credit {
+  margin: 8px 4px 0;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
 .race-lobby,
 .race-stage {
   flex: 1 1 auto;

@@ -1,5 +1,5 @@
 3D models and lighting used by Words & Math
 
 - ferrari.glb and ferrari_ao.png — Ferrari 458 Italia by vicent091036, as distributed in the Three.js example webgl_materials_car. Creative Commons Attribution 4.0. https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
-- concept.glb — Khronos Car Concept by Darmstadt Graphics Group / Eric Chadwick. Creative Commons Attribution 4.0.
+- muscle-coupe.glb, mid-engine-supercar.glb, boxy-off-roader.glb, luxury-suv.glb, hot-hatchback.glb, executive-sedan.glb, rear-engine-sports-coupe.glb, grand-tourer.glb, sport-sedan.glb — "Realistic Cars" by vinish.dev (https://vinish.dev/free-3d-models/realistic-cars/), CC BY 4.0. Recolored in the app.
 - venice_sunset_1k.hdr — Three.js example environment map.
