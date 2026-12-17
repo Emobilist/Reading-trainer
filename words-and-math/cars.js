@@ -631,6 +631,6 @@
     applyLook: applyLook,
     STICKERS: STICKERS,
     PAINTS: PAINTS,
-    NITRO_FOR_RACE: 10,
+    NITRO_FOR_RACE: 1,
   };
 })(window);

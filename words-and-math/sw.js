@@ -1,4 +1,4 @@
-const CACHE = "words-and-math-v18";
+const CACHE = "words-and-math-v19";
 const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./models/toy-car.glb", "./models/race.glb", "./models/muscle.glb", "./models/monster.glb", "./models/sedan-sports.glb", "./models/hatchback.glb", "./models/kart.glb", "./models/suv.glb", "./models/police.glb", "./models/firetruck.glb"];
 
 self.addEventListener("install", (event) => {
