@@ -24,10 +24,6 @@
       <header class="topbar">
         <div class="brand">
           <h1>Words & Math</h1>
-          <button type="button" class="tag name-chip" id="playerNameBtn" title="Change name">
-            <span id="playerName">Player</span>
-            <span class="name-edit" aria-hidden="true">✏️</span>
-          </button>
         </div>
         <div class="stats">
           <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
@@ -69,7 +65,7 @@
         <section class="screen" data-screen="hub" aria-label="Choose mode">
           <div class="hero-panel" style="margin-bottom: 16px">
             <div class="hero-kicker">Choose your path</div>
-            <h2 id="hubHello">Hi!</h2>
+            <h2 id="hubHello">Pick a path</h2>
             <p>Pick Math Trainer or Letters. Clear levels to win race cars for your wooden case.</p>
           </div>
           <div class="mode-grid">
@@ -109,7 +105,10 @@
               <strong>Times Table</strong>
               <div id="timesSub" style="color: var(--ink-soft); font-size: 0.9rem">Tap a square. Hear the fact.</div>
             </div>
-            <span></span>
+            <button type="button" class="tag name-chip" id="timesNameBtn" title="Change Math name">
+              <span id="timesName">Player</span>
+              <span class="name-edit" aria-hidden="true">✏️</span>
+            </button>
           </div>
           <div class="times-board" id="timesBoard" aria-label="Multiplication table 0 to 10"></div>
         </section>
@@ -161,7 +160,10 @@
               <strong id="levelsTitle">Levels</strong>
               <div id="levelsSub" style="color: var(--ink-soft); font-size: 0.95rem"></div>
             </div>
-            <span></span>
+            <button type="button" class="tag name-chip" id="levelsNameBtn" title="Change name">
+              <span id="levelsName">Player</span>
+              <span class="name-edit" aria-hidden="true">✏️</span>
+            </button>
           </div>
           <div class="level-list" id="levelList"></div>
         </section>
@@ -171,6 +173,10 @@
           <div class="play-shell" id="playShell">
             <div class="toolbar">
               <button class="btn btn-secondary" id="backLevelsBtn" type="button">← Levels</button>
+              <button type="button" class="tag name-chip" id="playNameBtn" title="Change name">
+                <span id="playName">Player</span>
+                <span class="name-edit" aria-hidden="true">✏️</span>
+              </button>
               <button class="btn btn-mint" id="replaySpeakBtn" type="button">🔊 Hear again</button>
             </div>
             <div class="trick-card" id="trickCard">
@@ -207,16 +213,16 @@
 
     <div class="overlay" id="renameOverlay" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
       <div class="modal">
-        <h2 id="renameTitle">Change names</h2>
-        <p>Math and Letters can each have their own name.</p>
+        <h2 id="renameTitle">Change name</h2>
+        <p id="renameHint">This name is only for this trainer.</p>
         <div class="name-grid" style="justify-items: stretch">
-          <label class="name-field">
+          <label class="name-field" id="renameMathField">
             <span>Math name</span>
             <input id="renameMathInput" type="text" maxlength="24" placeholder="Math name" />
           </label>
-          <label class="name-field">
-            <span>Letters name</span>
-            <input id="renameLettersInput" type="text" maxlength="24" placeholder="Letters name" />
+          <label class="name-field" id="renameLettersField">
+            <span>Words name</span>
+            <input id="renameLettersInput" type="text" maxlength="24" placeholder="Words name" />
           </label>
         </div>
         <div class="name-row" style="justify-content: center; margin-top: 12px">
