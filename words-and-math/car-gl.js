@@ -120,8 +120,28 @@
   let loader = null;
   let hdrPromise = null;
 
+  const MODEL_BY_STYLE = {
+    coupe: "models/ferrari.glb",
+    racer: "models/mid-engine-supercar.glb",
+    muscle: "models/muscle-coupe.glb",
+    hotrod: "models/rear-engine-sports-coupe.glb",
+    truck: "models/boxy-off-roader.glb",
+    wagon: "models/hot-hatchback.glb",
+  };
+  const EXTRA_MODELS = [
+    "models/luxury-suv.glb",
+    "models/sport-sedan.glb",
+    "models/grand-tourer.glb",
+    "models/executive-sedan.glb",
+  ];
+
   function modelUrl(car) {
-    return car && car.index && car.index % 2 === 0 ? "models/concept.glb" : "models/ferrari.glb";
+    if (car && car.index && car.index % 5 === 0) return EXTRA_MODELS[car.index % EXTRA_MODELS.length];
+    return MODEL_BY_STYLE[(car && car.style) || "coupe"] || MODEL_BY_STYLE.coupe;
+  }
+
+  function faceYawFor(url) {
+    return url.indexOf("ferrari.glb") >= 0 ? 0 : Math.PI;
   }
 
   function getLoader() {
@@ -206,6 +226,11 @@
       const drop = [];
       root.traverse(function (obj) {
         if (!obj.isMesh) return;
+        if (obj.material) {
+          obj.material = Array.isArray(obj.material)
+            ? obj.material.map(function (mat) { return mat.clone(); })
+            : obj.material.clone();
+        }
         const label = ((obj.name || "") + " " + ((obj.material && obj.material.name) || "")).toLowerCase();
         if (/cloth|fabric|ground|plane|floor|shadow/.test(label)) drop.push(obj);
       });
@@ -214,10 +239,11 @@
       });
       paintBody(root, car);
       const wrap = normalizeModel(root);
-      wrap.userData.faceYaw = 0;
+      wrap.userData.faceYaw = faceYawFor(url);
       return wrap;
     }).catch(function (err) {
-      if (global.console) console.warn("car model failed", err);
+      if (global.console) console.warn("car model failed", url, err);
+      if (url !== "models/ferrari.glb") return loadCarModel({ body: car.body, index: 1, style: "coupe" });
       return buildCar(car);
     });
   }
@@ -431,8 +457,7 @@
         this.stop();
         root.innerHTML =
           '<div class="car3d-world"><canvas class="car3d-canvas" aria-label="3D car"></canvas></div>' +
-          '<p class="car3d-hint">Drag to spin · pinch or scroll to zoom</p>' +
-          '<p class="car3d-hint">Ferrari model by vicent091036, CC BY 4.0</p>';
+          '<p class="car3d-hint">Drag to spin · pinch or scroll to zoom</p>';
         canvas = root.querySelector("canvas");
         renderer = makeRenderer(canvas);
         scene = new THREE.Scene();
@@ -545,20 +570,20 @@
     loadCarModel(car).then(function (obj) {
       scene.remove(player);
       player = obj;
-      player.rotation.y = 0;
+      player.rotation.y = player.userData.faceYaw || 0;
       scene.add(player);
     });
     loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
       scene.remove(rivals[0].mesh);
       rivals[0].mesh = obj;
-      rivals[0].mesh.rotation.y = 0;
+      rivals[0].mesh.rotation.y = obj.userData.faceYaw || 0;
       rivals[0].mesh.position.set(rivals[0].x, 0, rivals[0].z);
       scene.add(rivals[0].mesh);
     });
     loadCarModel({ body: "#38bdf8", style: "muscle", index: 3 }).then(function (obj) {
       scene.remove(rivals[1].mesh);
       rivals[1].mesh = obj;
-      rivals[1].mesh.rotation.y = 0;
+      rivals[1].mesh.rotation.y = obj.userData.faceYaw || 0;
       rivals[1].mesh.position.set(rivals[1].x, 0, rivals[1].z);
       scene.add(rivals[1].mesh);
     });
@@ -581,7 +606,7 @@
         if (boost > 0) boost--;
         dist += spd;
         player.position.set(x, 0, -dist);
-        player.rotation.y = (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
+        player.rotation.y = (player.userData.faceYaw || 0) + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
         rivals.forEach(function (r) {
           r.z -= r.speed;
           r.mesh.position.z = r.z;

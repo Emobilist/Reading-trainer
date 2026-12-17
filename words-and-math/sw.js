@@ -1,5 +1,5 @@
-const CACHE = "words-and-math-v21";
-const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./vendor/DRACOLoader.js", "./vendor/RGBELoader.js", "./vendor/draco/draco_decoder.js", "./vendor/draco/draco_decoder.wasm", "./vendor/draco/draco_wasm_wrapper.js", "./models/ferrari.glb", "./models/concept.glb", "./textures/venice_sunset_1k.hdr"];
+const CACHE = "words-and-math-v22";
+const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./vendor/DRACOLoader.js", "./vendor/RGBELoader.js", "./vendor/draco/draco_decoder.js", "./vendor/draco/draco_decoder.wasm", "./vendor/draco/draco_wasm_wrapper.js", "./models/ferrari.glb", "./models/mid-engine-supercar.glb", "./models/muscle-coupe.glb", "./models/rear-engine-sports-coupe.glb", "./models/boxy-off-roader.glb", "./models/hot-hatchback.glb", "./models/luxury-suv.glb", "./models/sport-sedan.glb", "./models/grand-tourer.glb", "./models/executive-sedan.glb", "./textures/venice_sunset_1k.hdr"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
