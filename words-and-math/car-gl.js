@@ -502,66 +502,115 @@
     };
   }
 
+  function asphaltTexture() {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#2c3138";
+    ctx.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 900; i++) {
+      const shade = 34 + Math.floor(Math.random() * 28);
+      ctx.fillStyle = "rgb(" + shade + "," + (shade + 2) + "," + (shade + 4) + ")";
+      ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 28);
+    return tex;
+  }
+
+  function collectWheels(root) {
+    const wheels = [];
+    root.traverse(function (obj) {
+      if (/wheel[_-]?[fr]?[lr]?$/i.test(obj.name || "") || /^wheel[_-]/i.test(obj.name || "")) wheels.push(obj);
+    });
+    return wheels;
+  }
+
+  function makeBloom(renderer, scene, camera) {
+    if (!THREE.EffectComposer || !THREE.UnrealBloomPass) return null;
+    const composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, camera));
+    const bloom = new THREE.UnrealBloomPass(new THREE.Vector2(canvasSize(renderer).w, canvasSize(renderer).h), 0.55, 0.4, 0.82);
+    composer.addPass(bloom);
+    return composer;
+  }
+
+  function canvasSize(renderer) {
+    const size = renderer.getSize(new THREE.Vector2());
+    return { w: Math.max(1, size.x), h: Math.max(1, size.y) };
+  }
+
   function startRace(canvas, car, onDone) {
     const renderer = makeRenderer(canvas);
+    renderer.toneMappingExposure = 0.92;
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x8ec8ea);
-    scene.fog = new THREE.Fog(0x8ec8ea, 18, 55);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
+    scene.background = new THREE.Color(0xc9b39a);
+    scene.fog = new THREE.Fog(0xc9b39a, 26, 78);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 140);
     addLights(scene);
-    applyStudio(renderer, scene, false);
+    applyStudio(renderer, scene, true);
+    let composer = null;
 
     const grass = new THREE.Mesh(
       new THREE.PlaneGeometry(80, 220),
-      new THREE.MeshStandardMaterial({ color: 0x3f8f46, roughness: 0.95 })
+      new THREE.MeshStandardMaterial({ color: 0x4d7a3e, roughness: 0.96 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.receiveShadow = true;
     scene.add(grass);
 
     const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.2, 220),
-      new THREE.MeshStandardMaterial({ color: 0x3a3f46, roughness: 0.78 })
+      new THREE.PlaneGeometry(7.4, 220),
+      new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x8d939c, roughness: 0.42, metalness: 0.18 })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.y = 0.01;
     road.receiveShadow = true;
     scene.add(road);
 
+    [-3.35, 3.35].forEach(function (x) {
+      const edge = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.12, 220),
+        new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.55 })
+      );
+      edge.rotation.x = -Math.PI / 2;
+      edge.position.set(x, 0.025, 0);
+      scene.add(edge);
+    });
+
     for (let i = 0; i < 40; i++) {
       const dash = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.16, 2.2),
-        new THREE.MeshStandardMaterial({ color: 0xf5d76e, roughness: 0.6 })
+        new THREE.PlaneGeometry(0.14, 2.1),
+        new THREE.MeshStandardMaterial({ color: 0xf2d36b, roughness: 0.5 })
       );
       dash.rotation.x = -Math.PI / 2;
-      dash.position.set(0, 0.02, -i * 5.2);
+      dash.position.set(0, 0.03, -i * 5.2);
       scene.add(dash);
     }
 
-    for (let i = 0; i < 18; i++) {
-      const post = new THREE.Mesh(
-        new THREE.BoxGeometry(0.12, 0.7, 0.12),
-        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
-      );
-      post.position.set(-3.9, 0.35, -i * 8);
-      post.castShadow = true;
-      const postR = post.clone();
-      postR.position.x = 3.9;
-      scene.add(post, postR);
-    }
-
-    const sun = new THREE.Mesh(
-      new THREE.SphereGeometry(2.2, 16, 12),
-      new THREE.MeshBasicMaterial({ color: 0xfff4cc })
-    );
-    sun.position.set(-12, 10, -30);
-    scene.add(sun);
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xb7c0c8, metalness: 0.75, roughness: 0.32 });
+    [-4.15, 4.15].forEach(function (x) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 220), railMat);
+      rail.position.set(x, 0.62, -100);
+      rail.castShadow = true;
+      scene.add(rail);
+      for (let i = 0; i < 28; i++) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), railMat);
+        post.position.set(x, 0.35, -i * 7.5);
+        post.castShadow = true;
+        scene.add(post);
+      }
+    });
 
     let player = buildCar(car);
+    let playerWheels = [];
     scene.add(player);
     const rivals = [
-      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.6, z: -8, speed: 0.42 },
-      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.6, z: -12, speed: 0.46 },
+      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.6, z: -8, speed: 0.42, wheels: [] },
+      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.6, z: -12, speed: 0.46, wheels: [] },
     ];
     rivals.forEach(function (r) {
       r.mesh.position.set(r.x, 0, r.z);
@@ -571,6 +620,7 @@
       scene.remove(player);
       player = obj;
       player.rotation.y = player.userData.faceYaw || 0;
+      playerWheels = collectWheels(player);
       scene.add(player);
     });
     loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
@@ -578,6 +628,7 @@
       rivals[0].mesh = obj;
       rivals[0].mesh.rotation.y = obj.userData.faceYaw || 0;
       rivals[0].mesh.position.set(rivals[0].x, 0, rivals[0].z);
+      rivals[0].wheels = collectWheels(obj);
       scene.add(rivals[0].mesh);
     });
     loadCarModel({ body: "#38bdf8", style: "muscle", index: 3 }).then(function (obj) {
@@ -585,6 +636,7 @@
       rivals[1].mesh = obj;
       rivals[1].mesh.rotation.y = obj.userData.faceYaw || 0;
       rivals[1].mesh.position.set(rivals[1].x, 0, rivals[1].z);
+      rivals[1].wheels = collectWheels(obj);
       scene.add(rivals[1].mesh);
     });
 
@@ -592,8 +644,12 @@
     const keys = { left: false, right: false };
     const finishAt = 90;
 
-    function resize() { fit(renderer, camera, canvas); }
+    function resize() {
+      fit(renderer, camera, canvas);
+      if (composer) composer.setSize(canvasSize(renderer).w, canvasSize(renderer).h);
+    }
     resize();
+    composer = makeBloom(renderer, scene, camera);
     window.addEventListener("resize", resize);
 
     function tick() {
@@ -605,12 +661,17 @@
         const spd = 0.55 + (boost > 0 ? 0.28 : 0);
         if (boost > 0) boost--;
         dist += spd;
-        player.position.set(x, 0, -dist);
+        player.position.set(x, Math.sin(dist * 3.2) * 0.012, -dist);
         player.rotation.y = (player.userData.faceYaw || 0) + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
+        player.rotation.z = keys.left ? 0.045 : keys.right ? -0.045 : player.rotation.z * 0.82;
+        playerWheels.forEach(function (wheel) { wheel.rotateX(spd * 1.8); });
         rivals.forEach(function (r) {
           r.z -= r.speed;
           r.mesh.position.z = r.z;
+          r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * 1.8); });
         });
+        camera.fov = boost > 0 ? 62 : 55;
+        camera.updateProjectionMatrix();
         if (dist >= finishAt) {
           finished = true;
           const place = 1 + rivals.filter(function (r) { return -r.z >= dist; }).length;
@@ -623,9 +684,10 @@
           }
         }
       }
-      camera.position.set(x * 0.35, 2.3, -dist + 6.2);
-      camera.lookAt(x, 0.4, -dist - 4);
-      renderer.render(scene, camera);
+      camera.position.set(x * 0.35, 2.15, -dist + 6.4);
+      camera.lookAt(x, 0.45, -dist - 4);
+      if (composer) composer.render();
+      else renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     }
     tick();
