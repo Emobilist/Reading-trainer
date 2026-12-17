@@ -17,6 +17,7 @@
     viewingCarId: null,
     raceHandle: null,
     carViewer: null,
+    renameMode: "math",
   };
 
   const els = {};
@@ -140,7 +141,11 @@
     els.streakCount.textContent = `🔥 ${p.currentStreak}`;
     if (els.carCount) els.carCount.textContent = `🚗 ${p.cars.length}`;
     if (els.nitroCount) els.nitroCount.textContent = `⚡ ${p.nitros}`;
-    els.playerName.textContent = displayNames();
+    const mode = state.screen === "times" ? "math" : state.mode;
+    const label = mode ? trainerName(mode) : "";
+    if (els.levelsName) els.levelsName.textContent = label || "Player";
+    if (els.playName) els.playName.textContent = label || "Player";
+    if (els.timesName) els.timesName.textContent = trainerName("math");
     const badges = (p.badges || []).slice(-4);
     els.badgeRow.innerHTML = badges.map((b) => `<span class="badge">${escapeHtml(badgeTitle(b))}</span>`).join("");
   }
@@ -208,9 +213,7 @@
   }
 
   function renderHub() {
-    const m = trainerName("math");
-    const l = trainerName("letters");
-    els.hubHello.textContent = m === l ? `Hi ${m}!` : `Hi ${m} & ${l}!`;
+    els.hubHello.textContent = "Pick a path";
     updateChrome();
   }
 
@@ -774,31 +777,39 @@
     }
   }
 
-  function openRename() {
+  function openRename(mode) {
+    state.renameMode = mode === "letters" ? "letters" : "math";
+    const isMath = state.renameMode === "math";
+    els.renameTitle.textContent = isMath ? "Math name" : "Words name";
+    els.renameHint.textContent = isMath
+      ? "Only Math Trainer uses this name."
+      : "Only Words uses this name.";
+    els.renameMathField.hidden = !isMath;
+    els.renameLettersField.hidden = isMath;
     els.renameMathInput.value = trainerName("math");
     els.renameLettersInput.value = trainerName("letters");
     els.renameOverlay.classList.add("show");
-    setTimeout(() => els.renameMathInput.focus(), 50);
+    setTimeout(() => (isMath ? els.renameMathInput : els.renameLettersInput).focus(), 50);
   }
 
   function saveRename() {
-    const mathName = (els.renameMathInput.value || "").trim();
-    const lettersName = (els.renameLettersInput.value || "").trim();
-    if (!mathName || !lettersName) {
-      (mathName ? els.renameLettersInput : els.renameMathInput).focus();
-      speak("Please type both names.");
+    const mode = state.renameMode === "letters" ? "letters" : "math";
+    const input = mode === "math" ? els.renameMathInput : els.renameLettersInput;
+    const name = (input.value || "").trim();
+    if (!name) {
+      input.focus();
+      speak("Please type a name.");
       return;
     }
-    state.progress.nameMath = mathName.slice(0, 24);
-    state.progress.nameLetters = lettersName.slice(0, 24);
-    state.progress.name = state.progress.nameMath;
+    if (mode === "math") state.progress.nameMath = name.slice(0, 24);
+    else state.progress.nameLetters = name.slice(0, 24);
+    state.progress.name = state.progress.nameMath || state.progress.nameLetters;
     saveProgress();
     els.renameOverlay.classList.remove("show");
     if (els.nameMathInput) els.nameMathInput.value = state.progress.nameMath;
     if (els.nameLettersInput) els.nameLettersInput.value = state.progress.nameLetters;
     updateChrome();
-    renderHub();
-    speak(`Okay! Math is ${state.progress.nameMath}. Letters is ${state.progress.nameLetters}.`);
+    speak(`Okay! Your name is ${name}.`);
   }
 
   function pulseChipGlow(btn) {
@@ -878,7 +889,13 @@
     els.streakCount = $("streakCount");
     els.carCount = $("carCount");
     els.nitroCount = $("nitroCount");
-    els.playerName = $("playerName");
+    els.levelsName = $("levelsName");
+    els.playName = $("playName");
+    els.timesName = $("timesName");
+    els.renameTitle = $("renameTitle");
+    els.renameHint = $("renameHint");
+    els.renameMathField = $("renameMathField");
+    els.renameLettersField = $("renameLettersField");
     els.badgeRow = $("badgeRow");
     els.hubHello = $("hubHello");
     els.levelsTitle = $("levelsTitle");
@@ -932,7 +949,9 @@
     els.nameLettersInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") startApp();
     });
-    $("playerNameBtn").addEventListener("click", openRename);
+    $("levelsNameBtn").addEventListener("click", () => openRename(state.mode));
+    $("playNameBtn").addEventListener("click", () => openRename(state.mode));
+    $("timesNameBtn").addEventListener("click", () => openRename("math"));
     $("renameSave").addEventListener("click", saveRename);
     $("renameCancel").addEventListener("click", () => els.renameOverlay.classList.remove("show"));
     els.renameMathInput.addEventListener("keydown", (e) => {

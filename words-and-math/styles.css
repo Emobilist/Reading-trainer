@@ -254,6 +254,10 @@ button {
   font-size: 0.9rem;
 }
 
+.name-field[hidden] {
+  display: none;
+}
+
 .name-field input {
   min-height: var(--tap);
   border-radius: 16px;
@@ -938,9 +942,45 @@ button {
 
   .mode-card {
     min-height: 0;
-    height: 100%;
-    padding: 14px;
+    height: auto;
+    padding: 10px 12px;
     animation: none;
+  }
+
+  [data-screen="hub"] .mode-grid {
+    align-content: stretch;
+    grid-auto-rows: minmax(0, 1fr);
+    overflow: hidden;
+  }
+
+  [data-screen="hub"] .mode-card {
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  [data-screen="hub"] .mode-card .emoji {
+    font-size: 1.15rem;
+    margin-bottom: 2px;
+  }
+
+  [data-screen="hub"] .mode-card h3 {
+    font-size: 1.05rem;
+  }
+
+  [data-screen="hub"] .mode-card p {
+    display: none;
+  }
+
+  [data-screen="hub"] .hero-panel {
+    margin-bottom: 8px !important;
+    padding: 12px 14px;
+  }
+
+  [data-screen="hub"] .hero-panel p {
+    margin-bottom: 0;
+    -webkit-line-clamp: 2;
   }
 
   .mode-card .emoji {
