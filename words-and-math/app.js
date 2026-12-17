@@ -339,29 +339,75 @@
     speak("Times table. Tap a square.");
   }
 
+  function timesTone(a, b) {
+    if (a === 0 || b === 0) return "zero";
+    if (a === b) return "square";
+    if (a === 10 || b === 10) return "ten";
+    if (a === 5 || b === 5) return "five";
+    if (a === 2 || b === 2) return "two";
+    return "plain";
+  }
+
   function renderTimes() {
     let html = '<div class="times-cell head">×</div>';
-    for (let c = 1; c <= 10; c++) html += '<div class="times-cell head">' + c + "</div>";
-    for (let r = 1; r <= 10; r++) {
-      html += '<div class="times-cell head">' + r + "</div>";
-      for (let c = 1; c <= 10; c++) {
+    for (let c = 0; c <= 10; c++) {
+      html += '<button type="button" class="times-cell head" data-col="' + c + '">' + c + "</button>";
+    }
+    for (let r = 0; r <= 10; r++) {
+      html += '<button type="button" class="times-cell head" data-row="' + r + '">' + r + "</button>";
+      for (let c = 0; c <= 10; c++) {
         html +=
-          '<button type="button" class="times-cell fact" data-a="' + r + '" data-b="' + c + '">' + r * c + "</button>";
+          '<button type="button" class="times-cell fact tone-' + timesTone(r, c) + '" data-a="' + r + '" data-b="' + c + '">' +
+          '<span class="times-eq">' + r + " · " + c + "</span>" +
+          '<span class="times-prod">' + r * c + "</span></button>";
       }
     }
     els.timesBoard.innerHTML = html;
+
+    function clearMarks() {
+      els.timesBoard.querySelectorAll(".fact, .head").forEach(function (el) {
+        el.classList.remove("on", "lane");
+      });
+    }
+
+    function showFact(a, b) {
+      clearMarks();
+      els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+        if (+cell.dataset.a === a || +cell.dataset.b === b) cell.classList.add("lane");
+      });
+      const btn = els.timesBoard.querySelector('.fact[data-a="' + a + '"][data-b="' + b + '"]');
+      if (btn) btn.classList.add("on");
+      els.timesSub.textContent = a + " × " + b + " = " + a * b;
+      speak(a + " times " + b + " is " + a * b);
+    }
+
     els.timesBoard.querySelectorAll(".fact").forEach(function (btn) {
       btn.addEventListener("click", function () {
-        els.timesBoard.querySelectorAll(".fact").forEach(function (b) { b.classList.remove("on"); });
-        const a = +btn.dataset.a;
-        const b = +btn.dataset.b;
-        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
-          if (+cell.dataset.a === a || +cell.dataset.b === b) cell.classList.add("lane");
-          else cell.classList.remove("lane");
-        });
+        showFact(+btn.dataset.a, +btn.dataset.b);
+      });
+    });
+    els.timesBoard.querySelectorAll(".head[data-row]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const a = +btn.dataset.row;
+        clearMarks();
         btn.classList.add("on");
-        els.timesSub.textContent = a + " × " + b + " = " + a * b;
-        speak(a + " times " + b + " is " + a * b);
+        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+          if (+cell.dataset.a === a) cell.classList.add("lane");
+        });
+        els.timesSub.textContent = a + " times table";
+        speak(a + " times table");
+      });
+    });
+    els.timesBoard.querySelectorAll(".head[data-col]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const b = +btn.dataset.col;
+        clearMarks();
+        btn.classList.add("on");
+        els.timesBoard.querySelectorAll(".fact").forEach(function (cell) {
+          if (+cell.dataset.b === b) cell.classList.add("lane");
+        });
+        els.timesSub.textContent = "Times " + b;
+        speak("Times " + b);
       });
     });
   }
