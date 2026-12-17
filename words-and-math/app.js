@@ -254,6 +254,7 @@
         openCar3D(btn.dataset.car);
       });
     });
+    Cars.paintThumbs(els.setzkasten);
   }
 
   function openCar3D(carId) {
@@ -449,6 +450,7 @@
         openRaceLobby();
       });
     });
+    Cars.paintThumbs(els.racePick);
   }
 
   function stopRace() {
