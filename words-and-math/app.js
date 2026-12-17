@@ -428,7 +428,9 @@
       els.raceGate.textContent = "Clear a level to win your first race car.";
       els.startRaceBtn.disabled = true;
     } else if (!canRace) {
-      els.raceGate.textContent = `You need ${Cars.NITRO_FOR_RACE} nitros to race. Keep your streak going!`;
+      els.raceGate.textContent = Cars.NITRO_FOR_RACE === 1
+        ? "You need 1 nitro to race. Get a 10-streak!"
+        : `You need ${Cars.NITRO_FOR_RACE} nitros to race. Keep your streak going!`;
       els.startRaceBtn.disabled = true;
     } else {
       els.raceGate.textContent = "Pick a car from your case, then start the 3D race.";
