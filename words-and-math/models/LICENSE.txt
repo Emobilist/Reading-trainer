@@ -1,5 +1,5 @@
-3D car models used by Words & Math
+3D models and lighting used by Words & Math
 
-- toy-car.glb — Khronos glTF Sample Assets, Toy Car. CC0 1.0. Guido Odendahl, Eric Chadwick.
-- muscle.glb, monster.glb, police.glb, firetruck.glb — Vuena, Free Low-Poly Toy Cars. CC0 1.0.
-- race.glb, sedan-sports.glb, hatchback.glb, kart.glb, suv.glb — Kenney Car Kit. CC0 1.0. https://kenney.nl
+- ferrari.glb and ferrari_ao.png — Ferrari 458 Italia by vicent091036, as distributed in the Three.js example webgl_materials_car. Creative Commons Attribution 4.0. https://sketchfab.com/models/57bf6cc56931426e87494f554df1dab6
+- concept.glb — Khronos Car Concept by Darmstadt Graphics Group / Eric Chadwick. Creative Commons Attribution 4.0.
+- venice_sunset_1k.hdr — Three.js example environment map.

@@ -1,5 +1,5 @@
-const CACHE = "words-and-math-v18";
-const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./models/toy-car.glb", "./models/race.glb", "./models/muscle.glb", "./models/monster.glb", "./models/sedan-sports.glb", "./models/hatchback.glb", "./models/kart.glb", "./models/suv.glb", "./models/police.glb", "./models/firetruck.glb"];
+const CACHE = "words-and-math-v20";
+const ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./curriculum.js", "./levelpacks.js", "./cars.js", "./car-gl.js", "./vendor/three.min.js", "./vendor/GLTFLoader.js", "./vendor/DRACOLoader.js", "./vendor/RGBELoader.js", "./vendor/draco/draco_decoder.js", "./vendor/draco/draco_decoder.wasm", "./vendor/draco/draco_wasm_wrapper.js", "./models/ferrari.glb", "./models/concept.glb", "./textures/venice_sunset_1k.hdr"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

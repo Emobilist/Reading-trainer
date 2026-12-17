@@ -48,13 +48,13 @@
   function wheel(rimColor) {
     const g = new THREE.Group();
     const tire = addShadow(new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.22, 28), rubberMat()));
-    tire.rotation.z = Math.PI / 2;
+    tire.rotation.x = Math.PI / 2;
     g.add(tire);
     const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.23, 20), chromeMat());
-    rim.rotation.z = Math.PI / 2;
+    rim.rotation.x = Math.PI / 2;
     g.add(rim);
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.24, 12), paintMat(rimColor || "#334155"));
-    hub.rotation.z = Math.PI / 2;
+    hub.rotation.x = Math.PI / 2;
     g.add(hub);
     for (let i = 0; i < 5; i++) {
       const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.16, 0.035), chromeMat());
@@ -62,7 +62,7 @@
       const pivot = new THREE.Group();
       pivot.rotation.x = (i / 5) * Math.PI * 2;
       pivot.add(spoke);
-      pivot.rotation.z = Math.PI / 2;
+      pivot.rotation.x = Math.PI / 2;
       g.add(pivot);
     }
     return g;
@@ -116,55 +116,73 @@
     return s;
   }
 
-  const MODEL_BY_STYLE = {
-    coupe: "models/toy-car.glb",
-    racer: "models/race.glb",
-    muscle: "models/muscle.glb",
-    truck: "models/monster.glb",
-    hotrod: "models/sedan-sports.glb",
-    wagon: "models/hatchback.glb",
-  };
-  const EXTRA_MODELS = ["models/kart.glb", "models/suv.glb", "models/police.glb", "models/firetruck.glb"];
   const modelCache = {};
   let loader = null;
+  let hdrPromise = null;
 
   function modelUrl(car) {
-    const style = (car && car.style) || "coupe";
-    if (car && car.index && car.index % 7 === 0) return EXTRA_MODELS[car.index % EXTRA_MODELS.length];
-    return MODEL_BY_STYLE[style] || MODEL_BY_STYLE.coupe;
+    return car && car.index && car.index % 2 === 0 ? "models/concept.glb" : "models/ferrari.glb";
+  }
+
+  function getLoader() {
+    if (loader) return loader;
+    loader = new THREE.GLTFLoader();
+    if (THREE.DRACOLoader) {
+      const draco = new THREE.DRACOLoader();
+      draco.setDecoderPath("vendor/draco/");
+      loader.setDRACOLoader(draco);
+    }
+    return loader;
   }
 
   function loadGltf(url) {
     if (modelCache[url]) return modelCache[url];
-    if (!loader) loader = new THREE.GLTFLoader();
     modelCache[url] = new Promise(function (resolve, reject) {
-      loader.load(url, resolve, undefined, reject);
+      getLoader().load(url, resolve, undefined, reject);
     });
     return modelCache[url];
   }
 
-  function tintModel(root, car) {
-    const paint = new THREE.Color(car.body || "#3b82f6");
+  function loadHdr() {
+    if (!hdrPromise) {
+      hdrPromise = new Promise(function (resolve, reject) {
+        new THREE.RGBELoader().load("textures/venice_sunset_1k.hdr", resolve, undefined, reject);
+      });
+    }
+    return hdrPromise;
+  }
+
+  function applyStudio(renderer, scene, background) {
+    return loadHdr().then(function (tex) {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      const env = pmrem.fromEquirectangular(tex).texture;
+      scene.environment = env;
+      if (background) scene.background = env;
+      pmrem.dispose();
+    }).catch(function () {});
+  }
+
+  function paintBody(root, car) {
+    const paint = new THREE.Color(car.body || "#c81e1e");
+    const body = root.getObjectByName("body");
+    if (body && body.isMesh) {
+      body.material = new THREE.MeshPhysicalMaterial({
+        color: paint,
+        metalness: 0.65,
+        roughness: 0.32,
+        clearcoat: 1,
+        clearcoatRoughness: 0.04,
+      });
+    }
     root.traverse(function (obj) {
       if (!obj.isMesh || !obj.material) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
-      const src = Array.isArray(obj.material) ? obj.material : [obj.material];
-      const next = src.map(function (mat) {
-        const m = mat.clone();
-        if (!m.color) return m;
-        const hsl = { h: 0, s: 0, l: 0 };
-        m.color.getHSL(hsl);
-        const label = ((m.name || "") + " " + (obj.name || "")).toLowerCase();
-        const glassy = (m.transparent && m.opacity < 0.85) || (m.transmission && m.transmission > 0.1);
-        const skip = /glass|window|tire|tyre|wheel|rim|chrome|light|lamp|cloth|fabric|interior|seat|black/.test(label);
-        if (glassy || skip || hsl.l < 0.18 || hsl.s < 0.12) return m;
-        m.color.copy(paint);
-        if (m.metalness !== undefined) m.metalness = Math.max(m.metalness, 0.35);
-        if (m.roughness !== undefined) m.roughness = Math.min(m.roughness, 0.38);
-        return m;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      mats.forEach(function (mat) {
+        const name = ((mat && mat.name) || "") + " " + (obj.name || "");
+        if (/paint/i.test(name) && mat.color) mat.color.copy(paint);
       });
-      obj.material = Array.isArray(obj.material) ? next : next[0];
     });
   }
 
@@ -194,9 +212,12 @@
       drop.forEach(function (obj) {
         if (obj.parent) obj.parent.remove(obj);
       });
-      tintModel(root, car);
-      return normalizeModel(root);
-    }).catch(function () {
+      paintBody(root, car);
+      const wrap = normalizeModel(root);
+      wrap.userData.faceYaw = 0;
+      return wrap;
+    }).catch(function (err) {
+      if (global.console) console.warn("car model failed", err);
       return buildCar(car);
     });
   }
@@ -410,14 +431,15 @@
         this.stop();
         root.innerHTML =
           '<div class="car3d-world"><canvas class="car3d-canvas" aria-label="3D car"></canvas></div>' +
-          '<p class="car3d-hint">Drag to spin · pinch or scroll to zoom</p>';
+          '<p class="car3d-hint">Drag to spin · pinch or scroll to zoom</p>' +
+          '<p class="car3d-hint">Ferrari model by vicent091036, CC BY 4.0</p>';
         canvas = root.querySelector("canvas");
         renderer = makeRenderer(canvas);
         scene = new THREE.Scene();
         scene.background = new THREE.Color(0xd7ecf8);
-        scene.fog = new THREE.Fog(0xd7ecf8, 10, 18);
         camera = new THREE.PerspectiveCamera(38, 1, 0.1, 40);
         addLights(scene);
+        applyStudio(renderer, scene, false);
         const floor = new THREE.Mesh(
           new THREE.CircleGeometry(3.2, 48),
           new THREE.MeshStandardMaterial({ color: 0xe8d3b0, roughness: 0.85 })
@@ -462,6 +484,7 @@
     scene.fog = new THREE.Fog(0x8ec8ea, 18, 55);
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 120);
     addLights(scene);
+    applyStudio(renderer, scene, false);
 
     const grass = new THREE.Mesh(
       new THREE.PlaneGeometry(80, 220),
@@ -522,20 +545,20 @@
     loadCarModel(car).then(function (obj) {
       scene.remove(player);
       player = obj;
-      player.rotation.y = Math.PI;
+      player.rotation.y = 0;
       scene.add(player);
     });
     loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
       scene.remove(rivals[0].mesh);
       rivals[0].mesh = obj;
-      rivals[0].mesh.rotation.y = Math.PI;
+      rivals[0].mesh.rotation.y = 0;
       rivals[0].mesh.position.set(rivals[0].x, 0, rivals[0].z);
       scene.add(rivals[0].mesh);
     });
     loadCarModel({ body: "#38bdf8", style: "muscle", index: 3 }).then(function (obj) {
       scene.remove(rivals[1].mesh);
       rivals[1].mesh = obj;
-      rivals[1].mesh.rotation.y = Math.PI;
+      rivals[1].mesh.rotation.y = 0;
       rivals[1].mesh.position.set(rivals[1].x, 0, rivals[1].z);
       scene.add(rivals[1].mesh);
     });
@@ -558,7 +581,7 @@
         if (boost > 0) boost--;
         dist += spd;
         player.position.set(x, 0, -dist);
-        player.rotation.y = Math.PI + (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
+        player.rotation.y = (keys.left ? 0.12 : 0) + (keys.right ? -0.12 : 0);
         rivals.forEach(function (r) {
           r.z -= r.speed;
           r.mesh.position.z = r.z;
@@ -645,10 +668,12 @@
     floor.receiveShadow = true;
     scene.add(floor);
     scene.add(model);
-    thumbRenderer.render(scene, camera);
-    const url = thumbRenderer.domElement.toDataURL("image/png");
-    thumbs[key] = url;
-    return url;
+    return applyStudio(thumbRenderer, scene, false).then(function () {
+      thumbRenderer.render(scene, camera);
+      const url = thumbRenderer.domElement.toDataURL("image/png");
+      thumbs[key] = url;
+      return url;
+    });
   }
 
   function paintThumbs(container) {
