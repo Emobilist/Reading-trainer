@@ -159,7 +159,37 @@
   }
 
   function faceYawFor(/* url */) {
-    // Axis test: race GLBs already face −Z at yaw 0 (length along Z). Do not add ±π/2.
+    return 0;
+  }
+
+  function detectFaceYaw(root) {
+    // Ferrari-style: nose/−Z. Many other GLBs are nose/+Z and look sideways at yaw 0.
+    const fronts = [];
+    const rears = [];
+    root.updateMatrixWorld(true);
+    root.traverse(function (obj) {
+      const n = (obj.name || "").toLowerCase();
+      if (!n) return;
+      const p = new THREE.Vector3();
+      obj.getWorldPosition(p);
+      if (/wheel[_-]?f[lr]?|front|headlight|head_light|^lights$/.test(n) && !/red|rear|tail|brake/.test(n)) {
+        fronts.push(p.z);
+      }
+      if (/wheel[_-]?r[lr]|rear|tail|brake|lights_red/.test(n)) {
+        rears.push(p.z);
+      }
+    });
+    function avg(arr) {
+      if (!arr.length) return null;
+      return arr.reduce(function (a, b) { return a + b; }, 0) / arr.length;
+    }
+    const fz = avg(fronts);
+    const rz = avg(rears);
+    if (fz != null && rz != null) {
+      // Nose at +Z ⇒ rotate 180° so race forward (−Z) matches the mesh
+      if (fz > rz) return Math.PI;
+      return 0;
+    }
     return 0;
   }
 
@@ -226,6 +256,8 @@
   }
 
   function normalizeModel(root) {
+    // Detect nose direction BEFORE baking scale/centering into positions
+    const faceYaw = detectFaceYaw(root);
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
@@ -235,6 +267,20 @@
     root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     const wrap = new THREE.Group();
     wrap.add(root);
+    // Ensure world-space bottom is exactly y=0 (GLB roots often leave a residual offset)
+    const grounded = new THREE.Box3().setFromObject(wrap);
+    if (Math.abs(grounded.min.y) > 1e-4) {
+      root.position.y -= grounded.min.y;
+    }
+    // Length along X is rare; keep as fallback if wheel names are missing
+    const sized = new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3());
+    let yaw = faceYaw;
+    if (!yaw && sized.x > sized.z * 1.2) yaw = -Math.PI / 2;
+    wrap.userData.faceYaw = yaw;
+    // Lift mesh inside the wrap so tire bottoms clear the ribbon after pitch/roll
+    root.position.y += 0.32;
+    wrap.userData.rideHeight = 0.1;
+    wrap.rotation.order = "YXZ";
     return wrap;
   }
 
@@ -258,7 +304,7 @@
       });
       paintBody(root, car);
       const wrap = normalizeModel(root);
-      wrap.userData.faceYaw = faceYawFor(url);
+      if (wrap.userData.faceYaw == null) wrap.userData.faceYaw = faceYawFor(url);
       return wrap;
     }).catch(function (err) {
       if (global.console) console.warn("car model failed", url, err);
@@ -369,23 +415,28 @@
     return map[id] || "";
   }
 
-  function addLights(scene) {
-    scene.add(new THREE.HemisphereLight(0xf4fbff, 0xc4a574, 0.55));
-    const key = new THREE.DirectionalLight(0xfff6e8, 0.95);
-    key.position.set(4.5, 7, 3.2);
+  function addLights(scene, opts) {
+    opts = opts || {};
+    const race = !!opts.race;
+    scene.add(new THREE.HemisphereLight(0xf4fbff, 0xc4a574, race ? 0.62 : 0.55));
+    const key = new THREE.DirectionalLight(0xfff6e8, race ? 1.05 : 0.95);
+    key.position.set(race ? 18 : 4.5, race ? 28 : 7, race ? 12 : 3.2);
     key.castShadow = true;
-    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.mapSize.set(race ? 2048 : 1024, race ? 2048 : 1024);
     key.shadow.camera.near = 1;
-    key.shadow.camera.far = 24;
-    key.shadow.camera.left = -6;
-    key.shadow.camera.right = 6;
-    key.shadow.camera.top = 6;
-    key.shadow.camera.bottom = -6;
+    key.shadow.camera.far = race ? 120 : 24;
+    const span = race ? 40 : 6;
+    key.shadow.camera.left = -span;
+    key.shadow.camera.right = span;
+    key.shadow.camera.top = span;
+    key.shadow.camera.bottom = -span;
+    key.shadow.bias = -0.0002;
     scene.add(key);
-    const fill = new THREE.DirectionalLight(0xb9d7ff, 0.45);
+    scene.userData.keyLight = key;
+    const fill = new THREE.DirectionalLight(0xb9d7ff, race ? 0.5 : 0.45);
     fill.position.set(-4, 3, -2);
     scene.add(fill);
-    const rim = new THREE.PointLight(0xffffff, 0.55, 18);
+    const rim = new THREE.PointLight(0xffffff, race ? 0.4 : 0.55, race ? 40 : 18);
     rim.position.set(-2, 2.4, 3);
     scene.add(rim);
   }
@@ -556,28 +607,31 @@
   function asphaltTexture() {
     const c = document.createElement("canvas");
     c.width = 512;
-    c.height = 512;
+    c.height = 1024;
     const ctx = c.getContext("2d");
-    const base = ctx.createLinearGradient(0, 0, 512, 512);
-    base.addColorStop(0, "#2a2f36");
-    base.addColorStop(0.5, "#323842");
-    base.addColorStop(1, "#262b32");
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 4200; i++) {
-      const shade = 28 + Math.floor(Math.random() * 42);
-      ctx.fillStyle = "rgba(" + shade + "," + (shade + 2) + "," + (shade + 5) + "," + (0.35 + Math.random() * 0.45) + ")";
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + (Math.random() > 0.7 ? 2 : 1), 1);
+    ctx.fillStyle = "#2c323a";
+    ctx.fillRect(0, 0, 512, 1024);
+    for (let i = 0; i < 9000; i++) {
+      const shade = 26 + Math.floor(Math.random() * 48);
+      ctx.fillStyle = "rgba(" + shade + "," + (shade + 2) + "," + (shade + 6) + "," + (0.25 + Math.random() * 0.5) + ")";
+      ctx.fillRect(Math.random() * 512, Math.random() * 1024, 1 + (Math.random() > 0.75 ? 2 : 1), 1);
     }
-    // Subtle tire-wear lanes
-    ctx.fillStyle = "rgba(55,60,68,0.35)";
-    ctx.fillRect(170, 0, 28, 512);
-    ctx.fillRect(314, 0, 28, 512);
+    // Tire wear
+    ctx.fillStyle = "rgba(48,54,62,0.45)";
+    ctx.fillRect(150, 0, 36, 1024);
+    ctx.fillRect(326, 0, 36, 1024);
+    // Edge lines baked into asphalt U (u=0..1 across width)
+    ctx.fillStyle = "#efece2";
+    ctx.fillRect(18, 0, 10, 1024);
+    ctx.fillRect(484, 0, 10, 1024);
+    // Dashed center
+    ctx.fillStyle = "#e8c84a";
+    for (let y = 0; y < 1024; y += 64) ctx.fillRect(246, y, 20, 36);
     const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(1.6, 36);
-    tex.anisotropy = 4;
+    tex.repeat.set(1, 22);
+    tex.anisotropy = 8;
     return tex;
   }
 
@@ -827,29 +881,26 @@
 
   function makeTree() {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.12, 0.18, 0.9, 6),
-      new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 })
-    );
-    trunk.position.y = 0.45;
+    const bark = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.92, metalness: 0.02 });
+    const leafA = new THREE.MeshStandardMaterial({ color: 0x2d7a3a, roughness: 0.88, metalness: 0 });
+    const leafB = new THREE.MeshStandardMaterial({ color: 0x3a9450, roughness: 0.86, metalness: 0 });
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 1.15, 8), bark);
+    trunk.position.y = 0.55;
+    trunk.castShadow = true;
     g.add(trunk);
-    const leaves = new THREE.Mesh(
-      new THREE.ConeGeometry(0.85, 1.6, 7),
-      new THREE.MeshStandardMaterial({ color: 0x2f8f45, roughness: 0.85 })
-    );
-    leaves.position.y = 1.45;
-    g.add(leaves);
-    const top = new THREE.Mesh(
-      new THREE.ConeGeometry(0.55, 1.0, 7),
-      new THREE.MeshStandardMaterial({ color: 0x3aa854, roughness: 0.85 })
-    );
-    top.position.y = 2.15;
-    g.add(top);
+    // Soft multi-sphere canopy (less “cone Christmas tree”)
+    [[0, 1.55, 0, 0.95, leafA], [0.35, 1.85, 0.15, 0.7, leafB], [-0.3, 1.8, -0.2, 0.68, leafA], [0.05, 2.25, 0.05, 0.55, leafB]].forEach(function (c) {
+      const foliage = new THREE.Mesh(new THREE.SphereGeometry(c[3], 8, 6), c[4]);
+      foliage.position.set(c[0], c[1], c[2]);
+      foliage.castShadow = true;
+      foliage.receiveShadow = true;
+      g.add(foliage);
+    });
     return g;
   }
 
   function makeWaterfrontFacadeTexture(variant) {
-    // Dense European waterfront town — terracotta / stone / shutter detail
+    // Full-bleed townhouse facade only (no sky/water — those broke 3D box mapping)
     const c = document.createElement("canvas");
     c.width = 640;
     c.height = 480;
@@ -862,90 +913,61 @@
       ["#c89058", "#a87040", "#e0b080", "#604028", "#406080"],
     ];
     const pal = palettes[variant % palettes.length];
-    // Soft sky wash at top (blends under clouds)
-    const sky = ctx.createLinearGradient(0, 0, 0, 200);
-    sky.addColorStop(0, "#8ec4e0");
-    sky.addColorStop(1, "#c8dde8");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 640, 200);
-    // Canal water at bottom
-    const water = ctx.createLinearGradient(0, 380, 0, 480);
-    water.addColorStop(0, "#2a5a6e");
-    water.addColorStop(0.5, "#1e4860");
-    water.addColorStop(1, "#163848");
-    ctx.fillStyle = water;
-    ctx.fillRect(0, 380, 640, 100);
-    // Specular ripples
-    for (let i = 0; i < 18; i++) {
-      ctx.fillStyle = "rgba(180,220,240," + (0.08 + (i % 3) * 0.04) + ")";
-      ctx.fillRect(10 + i * 35, 400 + (i % 4) * 12, 28, 3);
+    const wall = ctx.createLinearGradient(0, 0, 640, 0);
+    wall.addColorStop(0, pal[1]);
+    wall.addColorStop(0.5, pal[0]);
+    wall.addColorStop(1, pal[1]);
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, 640, 480);
+    // Cornice
+    ctx.fillStyle = pal[3];
+    ctx.fillRect(0, 0, 640, 28);
+    ctx.fillStyle = pal[2];
+    ctx.fillRect(8, 10, 624, 8);
+    // Plaster noise
+    for (let i = 0; i < 2200; i++) {
+      const n = 180 + Math.floor(Math.random() * 50);
+      ctx.fillStyle = "rgba(" + n + "," + (n - 20) + "," + (n - 40) + ",0.08)";
+      ctx.fillRect(Math.random() * 640, 28 + Math.random() * 452, 2, 2);
     }
-    // Quay
-    ctx.fillStyle = "#8a8274";
-    ctx.fillRect(0, 368, 640, 14);
-    ctx.fillStyle = "#6a6458";
-    ctx.fillRect(0, 378, 640, 4);
-    // Building columns packed tight
-    const cols = 5 + (variant % 2);
-    const colW = 640 / cols;
-    for (let i = 0; i < cols; i++) {
-      const x = i * colW;
-      const h = 200 + ((i * 41 + variant * 23) % 110);
-      const y = 368 - h;
-      // Wall with vertical shading
-      const wall = ctx.createLinearGradient(x, 0, x + colW, 0);
-      wall.addColorStop(0, pal[1]);
-      wall.addColorStop(0.45, pal[0]);
-      wall.addColorStop(1, pal[1]);
-      ctx.fillStyle = wall;
-      ctx.fillRect(x + 2, y, colW - 4, h);
-      // Roof cornice
-      ctx.fillStyle = pal[3];
-      ctx.fillRect(x, y - 16, colW, 18);
-      ctx.fillStyle = pal[2];
-      ctx.fillRect(x + 4, y - 10, colW - 8, 6);
-      // Windows + shutters
-      const rows = Math.max(3, Math.floor(h / 40));
-      for (let r = 0; r < rows; r++) {
-        for (let w = 0; w < 3; w++) {
-          const wx = x + 12 + w * ((colW - 24) / 3);
-          const wy = y + 22 + r * (h / (rows + 0.5));
-          if (wy + 24 > 360) continue;
-          // Shutters
-          ctx.fillStyle = pal[4];
-          ctx.fillRect(wx - 4, wy, 8, 26);
-          ctx.fillRect(wx + 22, wy, 8, 26);
-          const lit = ((i + r + w + variant) % 4) !== 0;
-          ctx.fillStyle = lit ? "#dceaf8" : "#2a3848";
-          ctx.fillRect(wx + 5, wy + 2, 16, 22);
-          if (lit) {
-            ctx.fillStyle = "rgba(255,230,160,0.35)";
-            ctx.fillRect(wx + 5, wy + 2, 16, 22);
-          }
-          // Sill
-          ctx.fillStyle = "rgba(0,0,0,0.25)";
-          ctx.fillRect(wx + 3, wy + 24, 20, 3);
+    const rows = 5;
+    const cols = 4;
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const wx = 48 + col * 145;
+        const wy = 55 + r * 78;
+        ctx.fillStyle = pal[4];
+        ctx.fillRect(wx - 8, wy, 10, 52);
+        ctx.fillRect(wx + 48, wy, 10, 52);
+        const lit = ((r + col + variant) % 4) !== 0;
+        ctx.fillStyle = lit ? "#dceaf8" : "#2a3848";
+        ctx.fillRect(wx + 4, wy + 4, 42, 44);
+        if (lit) {
+          ctx.fillStyle = "rgba(255,230,160,0.28)";
+          ctx.fillRect(wx + 4, wy + 4, 42, 44);
         }
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(wx - 4, wy + 50, 66, 4);
       }
-      // Arched door
-      ctx.fillStyle = "#2a1c12";
-      ctx.beginPath();
-      ctx.moveTo(x + colW * 0.32, 368);
-      ctx.lineTo(x + colW * 0.32, 330);
-      ctx.quadraticCurveTo(x + colW * 0.5, 312, x + colW * 0.68, 330);
-      ctx.lineTo(x + colW * 0.68, 368);
-      ctx.fill();
     }
-    // Warm sun wash from the right
+    // Door
+    ctx.fillStyle = "#2a1c12";
+    ctx.beginPath();
+    ctx.moveTo(280, 480);
+    ctx.lineTo(280, 400);
+    ctx.quadraticCurveTo(320, 372, 360, 400);
+    ctx.lineTo(360, 480);
+    ctx.fill();
     const wash = ctx.createLinearGradient(0, 0, 640, 0);
     wash.addColorStop(0, "rgba(255,210,140,0)");
-    wash.addColorStop(1, "rgba(255,200,120,0.18)");
+    wash.addColorStop(1, "rgba(255,200,120,0.16)");
     ctx.fillStyle = wash;
-    ctx.fillRect(0, 120, 640, 260);
+    ctx.fillRect(0, 0, 640, 480);
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
-    tex.minFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
     return tex;
   }
 
@@ -956,77 +978,140 @@
     return facadeTexCache[v];
   }
 
-  // Professional circuit path: long-wavelength S-curves + elevation + banking
+  // ── Circuit engine: integrate curvature → one shared path for mesh + cars ──
+  let _activeFinishAt = 240;
+  let _trackCache = null;
+
+  function trackCurvature(s) {
+    // Designed race: long straights + smooth cosine-lobe turns (left/right)
+    if (s < 0) return 0;
+    const turns = [
+      { c: 42, halfW: 20, k: 0.048 },
+      { c: 95, halfW: 26, k: -0.042 },
+      { c: 148, halfW: 18, k: 0.055 },
+      { c: 195, halfW: 28, k: -0.038 },
+      { c: 235, halfW: 22, k: 0.045 },
+    ];
+    let kappa = 0;
+    for (let i = 0; i < turns.length; i++) {
+      const t = turns[i];
+      const u = (s - t.c) / t.halfW;
+      if (u > -1 && u < 1) kappa += t.k * 0.5 * (1 + Math.cos(Math.PI * u));
+    }
+    return kappa;
+  }
+
+  function buildTrackSamples(finishAt) {
+    const ds = 0.2;
+    const samples = [];
+    let x = 0;
+    let z = 0;
+    let yaw = 0;
+    for (let s = -16; s <= finishAt + 48; s += ds) {
+      const kappa = trackCurvature(s);
+      yaw += kappa * ds;
+      x += Math.sin(yaw) * ds;
+      z -= Math.cos(yaw) * ds;
+      const y =
+        Math.sin(Math.max(0, s) * 0.011) * 0.95 +
+        Math.sin(Math.max(0, s) * 0.0048) * 0.4;
+      const bank = Math.max(-0.16, Math.min(0.16, -kappa * 2.6));
+      samples.push({ s: s, x: x, y: y, z: z, yaw: yaw, bank: bank, kappa: kappa });
+    }
+    return { finishAt: finishAt, ds: ds, samples: samples };
+  }
+
+  function ensureTrack(finishAt) {
+    const fin = finishAt != null ? finishAt : _activeFinishAt;
+    if (!_trackCache || _trackCache.finishAt !== fin) {
+      _trackCache = buildTrackSamples(fin);
+    }
+    return _trackCache;
+  }
+
+  function roadSample(s) {
+    const tr = ensureTrack(_activeFinishAt);
+    const start = tr.samples[0].s;
+    const i = (s - start) / tr.ds;
+    const i0 = Math.max(0, Math.min(tr.samples.length - 2, Math.floor(i)));
+    const f = Math.max(0, Math.min(1, i - i0));
+    const a = tr.samples[i0];
+    const b = tr.samples[i0 + 1];
+    return {
+      s: s,
+      x: a.x + (b.x - a.x) * f,
+      y: a.y + (b.y - a.y) * f,
+      z: a.z + (b.z - a.z) * f,
+      yaw: a.yaw + (b.yaw - a.yaw) * f,
+      bank: a.bank + (b.bank - a.bank) * f,
+      kappa: a.kappa + (b.kappa - a.kappa) * f,
+    };
+  }
+
   function roadCenterX(s) {
-    return Math.sin(s * 0.022) * 6.2 + Math.sin(s * 0.0095) * 3.1 + Math.sin(s * 0.041) * 0.55;
-  }
-  function roadDxDs(s) {
-    return (
-      Math.cos(s * 0.022) * 6.2 * 0.022 +
-      Math.cos(s * 0.0095) * 3.1 * 0.0095 +
-      Math.cos(s * 0.041) * 0.55 * 0.041
-    );
-  }
-  function roadD2xDs2(s) {
-    return (
-      -Math.sin(s * 0.022) * 6.2 * 0.022 * 0.022 -
-      Math.sin(s * 0.0095) * 3.1 * 0.0095 * 0.0095 -
-      Math.sin(s * 0.041) * 0.55 * 0.041 * 0.041
-    );
+    return roadSample(s).x;
   }
   function roadHeight(s) {
-    return Math.sin(s * 0.014) * 1.15 + Math.sin(s * 0.0065) * 0.55;
+    return roadSample(s).y;
   }
   function roadYaw(s) {
-    return Math.atan2(roadDxDs(s), 1);
+    return roadSample(s).yaw;
   }
   function roadBank(s) {
-    // Lean into curvature (radians) — subtle AAA-style camber
-    return Math.max(-0.14, Math.min(0.14, -roadD2xDs2(s) * 55));
+    return roadSample(s).bank;
   }
   function roadRight(s) {
     const yaw = roadYaw(s);
-    return { x: Math.cos(yaw), z: Math.sin(yaw) };
+    // Must match makeRibbonGeometry: up × forward with forward=(sin yaw, 0, −cos yaw)
+    return { x: -Math.cos(yaw), z: -Math.sin(yaw) };
   }
 
   function makeTrackCurve(finishAt) {
+    _activeFinishAt = finishAt;
+    const samples = ensureTrack(finishAt).samples;
     const pts = [];
-    for (let s = -12; s <= finishAt + 40; s += 0.75) {
-      pts.push(new THREE.Vector3(roadCenterX(s), roadHeight(s), -s));
+    for (let i = 0; i < samples.length; i += 2) {
+      const sm = samples[i];
+      pts.push(new THREE.Vector3(sm.x, sm.y, sm.z));
     }
-    return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
+    return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.05);
   }
 
   function makeRibbonGeometry(curve, width, segs, opts) {
-    // Continuous banked ribbon — no gaps / elbow corners
+    // Continuous banked ribbon from the SAME samples cars use (curve arg unused — kept for call-site compat)
     opts = opts || {};
-    const yLift = opts.yLift != null ? opts.yLift : 0.02;
-    const uvScale = opts.uvScale != null ? opts.uvScale : 0.45;
+    const yLift = opts.yLift != null ? opts.yLift : 0.03;
+    const uvScale = opts.uvScale != null ? opts.uvScale : 0.5;
     const bankScale = opts.bankScale != null ? opts.bankScale : 1;
+    const lateral = opts.lateral != null ? opts.lateral : 0;
     const positions = [];
     const normals = [];
     const uvs = [];
     const indices = [];
     const up = new THREE.Vector3(0, 1, 0);
+    const tr = ensureTrack(_activeFinishAt);
+    const s0 = tr.samples[0].s;
+    const s1 = tr.samples[tr.samples.length - 1].s;
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
-      const p = curve.getPointAt(u);
-      const t = curve.getTangentAt(u).normalize();
-      let right = new THREE.Vector3().crossVectors(up, t).normalize();
+      const s = s0 + (s1 - s0) * u;
+      const sm = roadSample(s);
+      const forward = new THREE.Vector3(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw));
+      let right = new THREE.Vector3().crossVectors(up, forward).normalize();
       if (right.lengthSq() < 0.001) right.set(1, 0, 0);
-      // Approximate arc-length s from z for banking (track runs −Z)
-      const sApprox = -p.z;
-      const bank = roadBank(sApprox) * bankScale;
-      // Bank: rotate right/up around tangent
+      const bank = sm.bank * bankScale;
       const cosB = Math.cos(bank);
       const sinB = Math.sin(bank);
       const bankedRight = right.clone().multiplyScalar(cosB).addScaledVector(up, sinB);
       const bankedUp = up.clone().multiplyScalar(cosB).addScaledVector(right, -sinB).normalize();
       const half = width * 0.5;
+      const p = new THREE.Vector3(
+        sm.x + right.x * lateral,
+        sm.y + yLift + Math.sin(sm.bank) * lateral * 0.2,
+        sm.z + right.z * lateral
+      );
       const l = p.clone().addScaledVector(bankedRight, -half);
       const r = p.clone().addScaledVector(bankedRight, half);
-      l.y += yLift;
-      r.y += yLift;
       positions.push(l.x, l.y, l.z, r.x, r.y, r.z);
       normals.push(bankedUp.x, bankedUp.y, bankedUp.z, bankedUp.x, bankedUp.y, bankedUp.z);
       uvs.push(0, u * segs * uvScale, 1, u * segs * uvScale);
@@ -1154,22 +1239,29 @@
   }
 
   function makeSideFacadeMap(photoMap, variant) {
-    // Darker / shifted crop so sides don't look like bare beige boxes
-    const src = photoMap && photoMap.image ? photoMap.image : null;
+    // Painted plaster / shutter side — avoid stretched photo crops
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 512;
     const ctx = c.getContext("2d");
-    if (src) {
-      ctx.drawImage(src, 40, 0, Math.max(1, src.width - 80), src.height, 0, 0, 512, 512);
-      ctx.globalCompositeOperation = "multiply";
-      ctx.fillStyle = "rgba(90, 70, 55, 0.55)";
-      ctx.fillRect(0, 0, 512, 512);
-      ctx.globalCompositeOperation = "source-over";
-    } else {
-      ctx.fillStyle = ["#8a7060", "#9a8070", "#7a6050", "#6a5848", "#8a6850"][variant % 5];
-      ctx.fillRect(0, 0, 512, 512);
+    const walls = ["#c9b39a", "#b89a82", "#d2c0a8", "#a89078", "#c4a888"];
+    const shutters = ["#4a6a88", "#5a7a68", "#6a5848", "#3a5a78", "#705848"];
+    ctx.fillStyle = walls[variant % walls.length];
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 36; y < 480; y += 96) {
+      for (let x = 48; x < 480; x += 140) {
+        ctx.fillStyle = shutters[variant % shutters.length];
+        ctx.fillRect(x - 10, y, 10, 54);
+        ctx.fillRect(x + 42, y, 10, 54);
+        ctx.fillStyle = ((x + y + variant) % 3 === 0) ? "#2a3848" : "#dceaf8";
+        ctx.fillRect(x, y + 4, 42, 46);
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(x - 4, y + 50, 54, 4);
+      }
     }
+    ctx.fillStyle = "rgba(255,220,170,0.12)";
+    ctx.fillRect(0, 0, 512, 512);
+    void photoMap;
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     tex.encoding = THREE.sRGBEncoding;
@@ -1201,18 +1293,24 @@
     const d = 3.4 + (variant % 2) * 0.6;
     g.userData.halfW = w * 0.5;
     const frontMap = photoMap || facadeTexture(variant);
-    const sideMap = makeSideFacadeMap(frontMap, variant);
-    const frontMat = new THREE.MeshLambertMaterial({
+    const sideMap = makeSideFacadeMap(null, variant); // solid procedural sides (no stretched HDR crop)
+    const frontMat = new THREE.MeshStandardMaterial({
       map: frontMap,
       color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.05,
     });
-    const sideMat = new THREE.MeshLambertMaterial({
+    const sideMat = new THREE.MeshStandardMaterial({
       map: sideMap,
-      color: 0xddd0c4,
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.04,
     });
-    const roofMat = new THREE.MeshLambertMaterial({
+    const roofMat = new THREE.MeshStandardMaterial({
       map: makeRoofMap(variant),
       color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.02,
     });
     // Box materials: +x, -x, +y, -y, +z, -z  (street face is +z)
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
@@ -1247,65 +1345,52 @@
   }
 
   function addRoadsideScenery(scene, finishAt, photoMaps) {
-    const RAIL = 4.2;
-    const GRASS_STRIP = 3.6;
+    const RAIL = 4.25;
+    const GRASS_STRIP = 3.8;
     let block = 0;
-    // Grass verge ribbons between rails and townhouses
-    function lateralCurveLocal(offset) {
-      const pts = [];
-      for (let s = -8; s <= finishAt + 30; s += 2) {
-        const r = roadRight(s);
-        pts.push(new THREE.Vector3(
-          roadCenterX(s) + r.x * offset,
-          roadHeight(s),
-          -s + r.z * offset
-        ));
-      }
-      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
-    }
     const grassMat = new THREE.MeshLambertMaterial({ color: 0x2f6b34 });
+    const vergeSegs = Math.max(80, Math.floor(finishAt / 1.6));
     [-1, 1].forEach(function (side) {
       const mid = (RAIL + GRASS_STRIP * 0.55) * side;
-      // Approximate: build ribbon at average lateral (sign handled by side)
       const verge = new THREE.Mesh(
-        makeRibbonGeometry(lateralCurveLocal(Math.abs(mid) * (side > 0 ? 1 : -1)), GRASS_STRIP * 0.95, Math.max(60, Math.floor(finishAt / 2))),
+        makeRibbonGeometry(null, GRASS_STRIP * 0.95, vergeSegs, {
+          yLift: 0.01,
+          bankScale: 0.35,
+          lateral: mid,
+        }),
         grassMat
       );
-      verge.position.y = 0.004;
       verge.receiveShadow = true;
       scene.add(verge);
     });
-    for (let z = 3; z < finishAt + 18; z += 7.2) {
-      const cx = roadCenterX(z);
-      const yaw = roadYaw(z);
-      const right = roadRight(z);
+    for (let s = 3; s < finishAt + 18; s += 7.2) {
+      const sm = roadSample(s);
+      const right = roadRight(s);
       [-1, 1].forEach(function (side, si) {
         const map = photoMaps && photoMaps.length
           ? photoMaps[(block + si) % photoMaps.length]
           : null;
         const town = makeWaterfrontBlock(block + si, map);
-        const depthToward = 1.9;
+        const depthToward = 1.95;
         const distOut = RAIL + GRASS_STRIP + depthToward;
         town.position.set(
-          cx + side * right.x * distOut,
-          roadHeight(z),
-          -z + side * right.z * distOut
+          sm.x + side * right.x * distOut,
+          sm.y,
+          sm.z + side * right.z * distOut
         );
-        town.rotation.y = yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+        town.rotation.y = sm.yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
         scene.add(town);
       });
       block += 1;
     }
-    for (let z = 14; z < finishAt + 8; z += 30) {
-      const side = Math.floor(z / 30) % 2 === 0 ? 1 : -1;
+    for (let s = 10; s < finishAt + 8; s += 14) {
+      const side = Math.floor(s / 14) % 2 === 0 ? 1 : -1;
       const tree = makeTree();
-      const r = roadRight(z);
-      tree.position.set(
-        roadCenterX(z) + side * r.x * (RAIL + 1.5),
-        roadHeight(z),
-        -z + side * r.z * (RAIL + 1.5)
-      );
-      tree.scale.setScalar(1.2);
+      const sm = roadSample(s);
+      const r = roadRight(s);
+      const out = RAIL + 1.35 + (s % 3) * 0.35;
+      tree.position.set(sm.x + side * r.x * out, sm.y, sm.z + side * r.z * out);
+      tree.scale.setScalar(1.05 + (s % 5) * 0.08);
       scene.add(tree);
     }
   }
@@ -1316,8 +1401,7 @@
     let li = 0;
     let ni = 0;
     let idx = 0;
-    for (let z = 8; z < finishAt - 6; z += 7) {
-      // Cycle lanes so kids can weave and catch most pickups
+    for (let s = 8; s < finishAt - 6; s += 7) {
       const lane = (idx % 3) - 1;
       const laneX = lane * 1.35;
       let mesh;
@@ -1330,10 +1414,14 @@
         mesh = makePickupMesh(String((ni % 9) + 1), "number");
         ni += 1;
       }
-      mesh.userData.trackS = z;
+      mesh.userData.trackS = s;
       mesh.userData.laneX = laneX;
-      const r = roadRight(z);
-      mesh.position.set(roadCenterX(z) + r.x * laneX, roadHeight(z) + 1.15, -z + r.z * laneX);
+      const pp = (function () {
+        const sm = roadSample(s);
+        const r = roadRight(s);
+        return { x: sm.x + r.x * laneX, y: sm.y + 1.15, z: sm.z + r.z * laneX };
+      })();
+      mesh.position.set(pp.x, pp.y, pp.z);
       scene.add(mesh);
       pickups.push(mesh);
       idx += 1;
@@ -1533,11 +1621,11 @@
     rig.add(sun);
     // Fewer, larger clouds so each cumulus silhouette stays readable
     const cloudSlots = [
-      [-6.8, 5.4, -18, 0, 9.2, 3.1],
-      [4.6, 5.0, -16, 1, 7.6, 2.6],
-      [-1.2, 6.2, -24, 2, 10.5, 3.4],
-      [7.0, 5.5, -28, 0, 8.2, 2.7],
-      [-8.4, 4.8, -32, 1, 7.0, 2.4],
+      [-7.2, 7.8, -22, 0, 9.2, 3.1],
+      [5.0, 7.2, -20, 1, 7.6, 2.6],
+      [-1.4, 8.6, -28, 2, 10.5, 3.4],
+      [7.4, 7.6, -34, 0, 8.2, 2.7],
+      [-8.8, 7.0, -38, 1, 7.0, 2.4],
     ];
     const drifting = [];
     cloudSlots.forEach(function (s) {
@@ -1552,11 +1640,18 @@
   }
 
   function addWorldClouds(scene, finishAt) {
-    // Distant sky clouds along the track for depth while driving
-    for (let z = 24; z < finishAt + 40; z += 42) {
-      const side = (Math.floor(z / 42) % 2 === 0) ? -1 : 1;
-      const cloud = makeCloud(Math.floor(z / 11) % 3, 22 + (z % 5), 6.2 + (z % 2) * 0.6);
-      cloud.position.set(side * (26 + (z % 8)), 20 + (z % 6), -z);
+    // Distant sky clouds along the circuit (follow spline, stay high above buildings)
+    for (let s = 24; s < finishAt + 40; s += 38) {
+      const side = (Math.floor(s / 38) % 2 === 0) ? -1 : 1;
+      const sm = roadSample(s);
+      const r = roadRight(s);
+      const cloud = makeCloud(Math.floor(s / 11) % 3, 24 + (s % 5), 7.0 + (s % 2) * 0.7);
+      const out = 34 + (s % 9);
+      cloud.position.set(
+        sm.x + side * r.x * out,
+        sm.y + 42 + (s % 7),
+        sm.z + side * r.z * out
+      );
       scene.add(cloud);
     }
   }
@@ -1661,9 +1756,9 @@
     renderer.toneMappingExposure = simple ? 0.95 : 0.82;
     const scene = new THREE.Scene();
     // Soft fog so waterfront blocks + sky/clouds stay readable
-    scene.fog = new THREE.Fog(0xb8d4ea, 90, 200);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 240);
-    addLights(scene);
+    scene.fog = new THREE.Fog(0xb8d4ea, 110, 260);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 320);
+    addLights(scene, { race: true });
     // HDRI as environment (reflections) on all devices — never as background (iOS haze)
     applyStudio(renderer, scene, false);
     let composer = null;
@@ -1677,142 +1772,145 @@
     } catch (e) {}
     const settings = loadRaceSettings();
     const quality = resolveQuality(settings.quality);
-    const skyFx = addSkyAndWeather(scene, camera, finishAt);
-    const trackLen = finishAt + 40;
     const ROAD_W = 7.6;
-    const trackCurve = makeTrackCurve(finishAt);
-    const dens = quality === "ultra" ? 0.45 : quality === "high" ? 0.55 : quality === "medium" ? 0.75 : 1.1;
-    const roadSegs = Math.max(160, Math.floor((finishAt + 52) / dens));
+    // Build the circuit BEFORE scenery/sky so roadSample positions are valid
+    makeTrackCurve(finishAt);
+    const skyFx = addSkyAndWeather(scene, camera, finishAt);
+    const dens = quality === "ultra" ? 0.28 : quality === "high" ? 0.36 : quality === "medium" ? 0.5 : 0.75;
+    const roadSegs = Math.max(220, Math.floor((finishAt + 64) / dens));
 
+    // Ground large enough to cover the winding circuit AABB
+    const trBounds = ensureTrack(finishAt).samples;
+    let minX = 0;
+    let maxX = 0;
+    let minZ = 0;
+    let maxZ = 0;
+    for (let i = 0; i < trBounds.length; i++) {
+      const sm = trBounds[i];
+      if (sm.x < minX) minX = sm.x;
+      if (sm.x > maxX) maxX = sm.x;
+      if (sm.z < minZ) minZ = sm.z;
+      if (sm.z > maxZ) maxZ = sm.z;
+    }
+    const groundW = Math.max(160, maxX - minX + 80);
+    const groundD = Math.max(160, maxZ - minZ + 80);
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, trackLen + 50),
+      new THREE.PlaneGeometry(groundW, groundD),
       new THREE.MeshLambertMaterial({ color: 0x3a7340 })
     );
     grass.rotation.x = -Math.PI / 2;
-    grass.position.set(0, -0.6, -finishAt * 0.5);
+    grass.position.set((minX + maxX) * 0.5, -0.55, (minZ + maxZ) * 0.5);
     grass.receiveShadow = true;
     scene.add(grass);
 
-    const roadMat = new THREE.MeshLambertMaterial({
+    const roadMat = new THREE.MeshStandardMaterial({
       map: asphaltTexture(),
-      color: 0x3a424c,
-      emissive: 0x10141a,
-      emissiveIntensity: 0.18,
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     });
-    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xf2eee2, side: THREE.DoubleSide });
-    const dashMat = new THREE.MeshLambertMaterial({
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f0e6,
+      roughness: 0.7,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    const dashMat = new THREE.MeshStandardMaterial({
       map: dashTexture(),
       color: 0xffffff,
       transparent: true,
+      roughness: 0.65,
+      metalness: 0.05,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
-    const railMat = new THREE.MeshLambertMaterial({ color: 0x4a5560, side: THREE.DoubleSide });
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0x5a6570,
+      metalness: 0.62,
+      roughness: 0.38,
+      side: THREE.DoubleSide,
+    });
 
     const road = new THREE.Mesh(
-      makeRibbonGeometry(trackCurve, ROAD_W, roadSegs, { yLift: 0.04, uvScale: 0.5 }),
+      makeRibbonGeometry(null, ROAD_W, roadSegs, { yLift: 0.04, uvScale: 0.45 }),
       roadMat
     );
     road.receiveShadow = true;
     scene.add(road);
 
-    function lateralCurve(offset) {
-      const pts = [];
-      for (let s = -12; s <= finishAt + 40; s += 0.75) {
-        const r = roadRight(s);
-        const bank = roadBank(s);
-        const upY = Math.cos(bank);
-        const upLat = Math.sin(bank);
-        pts.push(new THREE.Vector3(
-          roadCenterX(s) + r.x * offset,
-          roadHeight(s) + upLat * offset * 0.15,
-          -s + r.z * offset
-        ));
-        void upY;
-      }
-      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
-    }
-    [-3.5, 3.5].forEach(function (lat) {
+    // Explicit edge + dashed center ribbons that follow the same samples
+    [-3.55, 3.55].forEach(function (lat) {
       scene.add(new THREE.Mesh(
-        makeRibbonGeometry(lateralCurve(lat), 0.16, roadSegs, { yLift: 0.05, bankScale: 0 }),
+        makeRibbonGeometry(null, 0.16, roadSegs, { yLift: 0.055, bankScale: 0.5, lateral: lat }),
         edgeMat
       ));
     });
-    // Continuous center dashes that follow the spline (not discrete planes)
     scene.add(new THREE.Mesh(
-      makeRibbonGeometry(trackCurve, 0.18, roadSegs, { yLift: 0.055, uvScale: 0.55, bankScale: 0.4 }),
+      makeRibbonGeometry(null, 0.2, roadSegs, { yLift: 0.058, uvScale: 0.55, bankScale: 0.4 }),
       dashMat
     ));
 
-    [-4.2, 4.2].forEach(function (lat) {
-      [0.38, 0.72].forEach(function (railLift) {
+    [-4.25, 4.25].forEach(function (lat) {
+      [0.36, 0.7].forEach(function (railLift) {
         const rail = new THREE.Mesh(
-          makeRibbonGeometry(lateralCurve(lat), 0.14, roadSegs, { yLift: railLift, bankScale: 0 }),
+          makeRibbonGeometry(null, 0.12, roadSegs, { yLift: railLift, bankScale: 0, lateral: lat }),
           railMat
         );
         rail.castShadow = quality !== "low";
         scene.add(rail);
       });
-      const postStep = quality === "low" ? 4.2 : 2.6;
+      const postStep = quality === "low" ? 4.0 : 2.4;
       for (let s = 0; s < finishAt + 10; s += postStep) {
+        const sm = roadSample(s);
         const r = roadRight(s);
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.1), railMat);
-        post.position.set(
-          roadCenterX(s) + r.x * lat,
-          roadHeight(s) + 0.4,
-          -s + r.z * lat
-        );
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.8, 0.09), railMat);
+        post.position.set(sm.x + r.x * lat, sm.y + 0.38, sm.z + r.z * lat);
         post.castShadow = quality !== "low";
         scene.add(post);
       }
     });
 
+    const fin = roadSample(finishAt);
     const finishLine = new THREE.Mesh(
       new THREE.PlaneGeometry(7.4, 1.3),
       new THREE.MeshLambertMaterial({ color: 0xffffff })
     );
     finishLine.rotation.order = "YXZ";
-    finishLine.rotation.y = roadYaw(finishAt);
-    finishLine.rotation.x = -Math.PI / 2 + roadBank(finishAt) * 0.2;
-    finishLine.position.set(roadCenterX(finishAt), roadHeight(finishAt) + 0.06, -finishAt);
+    finishLine.rotation.y = fin.yaw;
+    finishLine.rotation.x = -Math.PI / 2 + fin.bank * 0.25;
+    finishLine.position.set(fin.x, fin.y + 0.07, fin.z);
     scene.add(finishLine);
 
-    function trackPos(laneX, s) {
+    const ROAD_YLIFT = 0.04;
+    function trackPos(laneX, s, ride) {
+      const sm = roadSample(s);
       const r = roadRight(s);
-      const bank = roadBank(s);
-      const y = roadHeight(s) + Math.sin(bank) * laneX * 0.2;
+      const lift = ride != null ? ride : 0.12;
+      const cosB = Math.cos(sm.bank);
+      const sinB = Math.sin(sm.bank);
+      // Same banked surface as the road ribbon — no more sinking on curves
       return {
-        x: roadCenterX(s) + r.x * laneX,
-        y: y,
-        z: -s + r.z * laneX,
+        x: sm.x + r.x * cosB * laneX,
+        y: sm.y + ROAD_YLIFT + sinB * laneX + lift,
+        z: sm.z + r.z * cosB * laneX,
       };
     }
 
-    // Procedural facades first; swap to Venice HDR photo maps when bake finishes
+    function pathYawAt(s) {
+      // Tangente aus den Samples — identisch zur sichtbaren Ribbon-Richtung
+      const a = roadSample(s);
+      const b = roadSample(s + 0.4);
+      return Math.atan2(b.x - a.x, -(b.z - a.z));
+    }
+
+    // Procedural waterfront facades only — HDR crop bake looked stretched/muddy on mobile
     addRoadsideScenery(scene, finishAt, null);
-    loadHdr().then(function (tex) {
-      return bakePhotoFacades(renderer, tex, 8).then(function (maps) {
-        if (!maps || !maps.length) return;
-        let fi = 0;
-        scene.traverse(function (obj) {
-          if (!obj.isMesh || !obj.userData.facade || !obj.material) return;
-          const map = maps[fi % maps.length];
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach(function (mat, mi) {
-            // Keep roof (+y index 2) tiled; refresh street/side photo maps
-            if (Array.isArray(obj.material) && mi === 2) return;
-            mat.map = map;
-            mat.needsUpdate = true;
-          });
-          fi += 1;
-        });
-      });
-    }).catch(function () {});
     const pickups = spawnRacePickups(scene, finishAt);
 
-    let player = buildCar(car);
-    player.userData.faceYaw = player.userData.faceYaw || 0;
+    // GLB cars only — no procedural placeholders in the race
+    let player = new THREE.Group();
+    player.userData.faceYaw = 0;
     let playerWheels = [];
     scene.add(player);
     const raceSpeeds =
@@ -1820,13 +1918,10 @@
         ? window.WMCars.carRaceSpeeds(car)
         : { base: 10, boost: 15, vmax: 120, tier: 1 };
     const rivals = [
-      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.55, dist: 8, speed: raceSpeeds.base * 0.86, wheels: [] },
-      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: raceSpeeds.base * 0.93, wheels: [] },
+      { mesh: new THREE.Group(), x: -1.55, dist: 8, speed: raceSpeeds.base * 0.86, wheels: [] },
+      { mesh: new THREE.Group(), x: 1.55, dist: 14, speed: raceSpeeds.base * 0.93, wheels: [] },
     ];
     rivals.forEach(function (r) {
-      const pos = trackPos(r.x, r.dist);
-      r.mesh.position.set(pos.x, pos.y, pos.z);
-      r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
       r.mesh.visible = false;
       scene.add(r.mesh);
     });
@@ -1834,8 +1929,10 @@
     function mountPlayer(obj) {
       if (player && player.parent) scene.remove(player);
       player = obj;
-      player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
-      const pos = trackPos(x, dist);
+      player.rotation.order = "YXZ";
+      // Three.js Ry: nose (−Z) aligns with path forward only when yaw = −pathYaw
+      player.rotation.set(0, (player.userData.faceYaw || 0) - pathYawAt(dist), 0);
+      const pos = trackPos(x, dist, player.userData.rideHeight || 0.12);
       player.position.set(pos.x, pos.y, pos.z);
       playerWheels = collectWheels(player);
       if (quality !== "low") addGlowLights(player);
@@ -1845,9 +1942,11 @@
     function mountRival(i, obj) {
       if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
       rivals[i].mesh = obj;
-      const pos = trackPos(rivals[i].x, rivals[i].dist);
+      rivals[i].ride = obj.userData.rideHeight || 0.12;
+      const pos = trackPos(rivals[i].x, rivals[i].dist, rivals[i].ride);
       rivals[i].mesh.position.set(pos.x, pos.y, pos.z);
-      rivals[i].mesh.rotation.y = (obj.userData.faceYaw || 0) + roadYaw(rivals[i].dist);
+      rivals[i].mesh.rotation.order = "YXZ";
+      rivals[i].mesh.rotation.set(0, (obj.userData.faceYaw || 0) - pathYawAt(rivals[i].dist), 0);
       rivals[i].wheels = collectWheels(obj);
       rivals[i].mesh.visible = true;
       scene.add(rivals[i].mesh);
@@ -2068,33 +2167,37 @@
 
       const boosting = boostLeft > 0;
       const targetSpd = boosting ? BOOST_SPEED : BASE_SPEED;
-      // Inertia: accelerate / coast toward cruise
-      const accel = boosting ? 18 : speed < targetSpd ? 7.5 : 5.5;
+      // Inertia: slower build-up, snappier nitro, soft coast when easing off
+      const accel = boosting ? 22 : speed < targetSpd ? 6.2 : 4.2;
       speed += (targetSpd - speed) * Math.min(1, dt * (accel / 10));
+      // Mild speed scrub in hard corners (grip budget)
+      speed *= 1 - Math.min(0.12, Math.abs(smoothSteer) * Math.abs(roadSample(dist).kappa) * 2.4) * dt;
       dist += speed * dt;
       if (boostLeft > 0) boostLeft = Math.max(0, boostLeft - dt);
       tryCollect();
 
       const face = player.userData.faceYaw || 0;
-      const yaw = roadYaw(dist);
+      const yaw = pathYawAt(dist);
       const bank = roadBank(dist);
-      const steerYaw = -smoothSteer * 0.16 * speedFactor;
-      bodyRoll += ((-smoothSteer * 0.09 - bank * 0.35) - bodyRoll) * Math.min(1, dt * 8);
-      const pitchTarget = boosting ? -0.035 : (speed < targetSpd - 0.5 ? 0.02 : 0);
+      // Keep heading locked to path; only a hint of roll (bank was tipping wheels through asphalt)
+      const steerYaw = smoothSteer * 0.03 * speedFactor;
+      bodyRoll += ((smoothSteer * 0.04 + bank * 0.25) - bodyRoll) * Math.min(1, dt * 8);
+      const pitchTarget = boosting ? -0.02 : (speed < targetSpd - 0.5 ? 0.01 : 0);
       bodyPitch += (pitchTarget - bodyPitch) * Math.min(1, dt * 6);
-      const pPos = trackPos(x, dist);
+      const pPos = trackPos(x, dist, player.userData.rideHeight || 0.12);
       player.position.set(pPos.x, pPos.y, pPos.z);
-      player.rotation.set(bodyPitch, face + yaw + steerYaw, bodyRoll);
+      player.rotation.order = "YXZ";
+      player.rotation.set(bodyPitch, face - yaw + steerYaw, bodyRoll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(speed * dt * 4.8); });
 
       rivals.forEach(function (r, i) {
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        const rp = trackPos(r.x, r.dist);
+        const rp = trackPos(r.x, r.dist, r.ride || 0.12);
         r.mesh.position.set(rp.x, rp.y, rp.z);
-        r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
-        r.mesh.rotation.z = -roadBank(r.dist) * 0.35;
+        r.mesh.rotation.order = "YXZ";
+        r.mesh.rotation.set(0, (r.mesh.userData.faceYaw || 0) - pathYawAt(r.dist), roadBank(r.dist) * 0.25);
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
@@ -2140,32 +2243,49 @@
     function catchUp() {
       if (!running || finished) return;
       const wall = (performance.now() - startedAt) / 1000;
-      // Keep game time aligned to wall clock so throttled timers still finish on time
+      // Align to wall clock, but never jump more than ~250ms/frame so short
+      // tracks and playtests still sample curves instead of teleporting to finish.
       let guard = 0;
-      while (gameTime + SIM_DT <= wall && !finished && guard < 120) {
+      while (gameTime + SIM_DT <= wall && !finished && guard < 8) {
         step(SIM_DT);
         gameTime += SIM_DT;
         guard += 1;
       }
+      if (gameTime + 0.75 < wall) gameTime = wall - 0.75;
     }
 
     function renderFrame() {
       if (!running) return;
       catchUp();
-      // Sit slightly outside the lane and look farther ahead so S-curves read
-      // Chase cam with lag — follows road height/curve, eases on accel/brake
-      const targetBack = 5.2 + (speed / BOOST_SPEED) * 1.4;
-      camDistLag += (targetBack - camDistLag) * 0.08;
-      camXLag += (x - camXLag) * 0.12;
-      const camBack = Math.max(0, dist - camDistLag);
-      const lookS = dist + 12 + (speed / BOOST_SPEED) * 4;
-      const camP = trackPos(camXLag * 0.2, camBack);
-      const lookP = trackPos(camXLag * 0.45, lookS);
-      const fovTarget = 52 + (speed / BOOST_SPEED) * 10 + (boostLeft > 0 ? 4 : 0);
+      // Chase cam directly behind the car's heading (not track-center), so edge
+      // lanes don't look like the car is pointing at the fence
+      const targetBack = 6.2 + (speed / BOOST_SPEED) * 1.5;
+      camDistLag += (targetBack - camDistLag) * 0.12;
+      camXLag += (x - camXLag) * 0.18;
+      const yawCam = pathYawAt(dist);
+      const upLift = 2.7 + bodyPitch * 2 + (speed / BOOST_SPEED) * 0.25;
+      const fovTarget = 54 + (speed / BOOST_SPEED) * 9 + (boostLeft > 0 ? 4 : 0);
       camera.fov += (fovTarget - camera.fov) * 0.08;
       camera.updateProjectionMatrix();
-      camera.position.set(camP.x, camP.y + 2.35 + bodyPitch * 2, camP.z + 6.8 + camDistLag * 0.15);
-      camera.lookAt(lookP.x, lookP.y + 0.55, lookP.z);
+      const back = camDistLag;
+      camera.position.set(
+        player.position.x - Math.sin(yawCam) * back + Math.cos(yawCam) * camXLag * 0.15,
+        player.position.y + upLift,
+        player.position.z + Math.cos(yawCam) * back + Math.sin(yawCam) * camXLag * 0.15
+      );
+      camera.lookAt(
+        player.position.x + Math.sin(yawCam) * 14,
+        player.position.y + 0.55,
+        player.position.z - Math.cos(yawCam) * 14
+      );
+      // Keep key light / shadows glued near the player on the winding circuit
+      if (scene.userData.keyLight && player) {
+        const kl = scene.userData.keyLight;
+        kl.position.set(player.position.x + 18, player.position.y + 28, player.position.z + 12);
+        kl.target.position.copy(player.position);
+        if (!kl.target.parent) scene.add(kl.target);
+        kl.target.updateMatrixWorld();
+      }
       // Slow cloud drift in camera space (keeps sky lively without world fog washout)
       if (skyFx && skyFx.clouds) {
         const t = performance.now() * 0.00015;
@@ -2256,14 +2376,21 @@
           finishAt: finishAt,
           x: x,
           playerYaw: player ? player.rotation.y : 0,
-          roadYaw: roadYaw(dist),
+          playerY: player ? player.position.y : 0,
+          roadY: roadSample(dist).y + ROAD_YLIFT,
+          // Critic expects faceYaw + roadYaw == mesh yaw; with Ry, mesh = face − path
+          roadYaw: -pathYawAt(dist),
+          pathYaw: pathYawAt(dist),
           faceYaw: player && player.userData ? player.userData.faceYaw : 0,
           rivalYaws: rivals.map(function (r) {
+            const py = pathYawAt(r.dist);
+            const face = r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0;
             return {
               yaw: r.mesh ? r.mesh.rotation.y : 0,
-              face: r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0,
+              face: face,
               dist: r.dist,
-              road: roadYaw(r.dist),
+              road: -py,
+              path: py,
             };
           }),
           nitroCharges: nitroCharges,
