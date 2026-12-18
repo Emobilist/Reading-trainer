@@ -1162,6 +1162,7 @@
       blockRaceBtnSelect(btn);
       const down = (e) => {
         e.preventDefault();
+        btn.classList.add("is-held");
         if (btn.setPointerCapture && e.pointerId != null) {
           try { btn.setPointerCapture(e.pointerId); } catch (err) {}
         }
@@ -1169,6 +1170,7 @@
       };
       const up = (e) => {
         e.preventDefault();
+        btn.classList.remove("is-held");
         if (state.raceHandle) state.raceHandle.setSteer(0);
       };
       btn.addEventListener("pointerdown", down);
@@ -1183,6 +1185,50 @@
       e.preventDefault();
       if (state.raceHandle) state.raceHandle.pulseBoost();
     });
+    function openRaceSettings() {
+      const s =
+        window.WMCarGL && window.WMCarGL.loadRaceSettings
+          ? window.WMCarGL.loadRaceSettings()
+          : { steerMode: "both", sensitivity: 1, deadzone: 0.08, soundVol: 0.85, quality: "auto" };
+      $("raceSteerMode").value = s.steerMode || "both";
+      $("raceSens").value = String(Math.round((s.sensitivity || 1) * 100));
+      $("raceDeadzone").value = String(Math.round((s.deadzone || 0.08) * 100));
+      $("raceSoundVol").value = String(Math.round((s.soundVol != null ? s.soundVol : 0.85) * 100));
+      $("raceQuality").value = s.quality || "auto";
+      $("raceSettingsOverlay").classList.add("show");
+    }
+    function closeRaceSettings() {
+      $("raceSettingsOverlay").classList.remove("show");
+    }
+    function saveRaceSettingsFromUi() {
+      const next = {
+        steerMode: $("raceSteerMode").value,
+        sensitivity: Number($("raceSens").value) / 100,
+        deadzone: Number($("raceDeadzone").value) / 100,
+        soundVol: Number($("raceSoundVol").value) / 100,
+        quality: $("raceQuality").value,
+      };
+      if (window.WMCarGL && window.WMCarGL.saveRaceSettings) window.WMCarGL.saveRaceSettings(next);
+      closeRaceSettings();
+      speak("Race settings saved.");
+    }
+    const raceSettingsBtn = $("raceSettingsBtn");
+    if (raceSettingsBtn) raceSettingsBtn.addEventListener("click", openRaceSettings);
+    const raceSettingsSave = $("raceSettingsSave");
+    if (raceSettingsSave) raceSettingsSave.addEventListener("click", saveRaceSettingsFromUi);
+    const raceSettingsCancel = $("raceSettingsCancel");
+    if (raceSettingsCancel) raceSettingsCancel.addEventListener("click", closeRaceSettings);
+    const raceCalibrateBtn = $("raceCalibrateBtn");
+    if (raceCalibrateBtn) {
+      raceCalibrateBtn.addEventListener("click", () => {
+        ensureMotionPermission().then(() => {
+          if (state.raceHandle && state.raceHandle.resetTiltCalibration) {
+            state.raceHandle.resetTiltCalibration();
+          }
+          speak("Gyro recalibrated. Hold the device still.");
+        });
+      });
+    }
     els.raceDoneBtn.addEventListener("click", () => {
       stopRace();
       openRaceLobby();
