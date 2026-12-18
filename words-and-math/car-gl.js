@@ -555,20 +555,44 @@
 
   function asphaltTexture() {
     const c = document.createElement("canvas");
-    c.width = 256;
-    c.height = 256;
+    c.width = 512;
+    c.height = 512;
     const ctx = c.getContext("2d");
-    ctx.fillStyle = "#2c3138";
-    ctx.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 900; i++) {
-      const shade = 34 + Math.floor(Math.random() * 28);
-      ctx.fillStyle = "rgb(" + shade + "," + (shade + 2) + "," + (shade + 4) + ")";
-      ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
+    const base = ctx.createLinearGradient(0, 0, 512, 512);
+    base.addColorStop(0, "#2a2f36");
+    base.addColorStop(0.5, "#323842");
+    base.addColorStop(1, "#262b32");
+    ctx.fillStyle = base;
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 4200; i++) {
+      const shade = 28 + Math.floor(Math.random() * 42);
+      ctx.fillStyle = "rgba(" + shade + "," + (shade + 2) + "," + (shade + 5) + "," + (0.35 + Math.random() * 0.45) + ")";
+      ctx.fillRect(Math.random() * 512, Math.random() * 512, 1 + (Math.random() > 0.7 ? 2 : 1), 1);
     }
+    // Subtle tire-wear lanes
+    ctx.fillStyle = "rgba(55,60,68,0.35)";
+    ctx.fillRect(170, 0, 28, 512);
+    ctx.fillRect(314, 0, 28, 512);
     const tex = new THREE.CanvasTexture(c);
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 28);
+    tex.repeat.set(1.6, 36);
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  function dashTexture() {
+    const c = document.createElement("canvas");
+    c.width = 64;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 64, 256);
+    ctx.fillStyle = "#f2d36b";
+    for (let y = 0; y < 256; y += 48) ctx.fillRect(22, y, 20, 28);
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(1, 18);
     return tex;
   }
 
@@ -587,22 +611,8 @@
       const size = canvasSize(renderer);
       const composer = new THREE.EffectComposer(renderer);
       composer.addPass(new THREE.RenderPass(scene, camera));
-      if (THREE.SSRPass && road && !preferSimpleRaceGfx()) {
-        try {
-          const ssr = new THREE.SSRPass({
-            renderer: renderer,
-            scene: scene,
-            camera: camera,
-            width: size.w,
-            height: size.h,
-            selects: [road],
-          });
-          ssr.opacity = 0.18;
-          ssr.maxDistance = 10;
-          composer.addPass(ssr);
-        } catch (e) {}
-      }
-      composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.18, 0.45, 0.88));
+      // Skip SSR on the race — it mirrored sky onto asphalt and looked like puddles/glitches on mobile
+      composer.addPass(new THREE.UnrealBloomPass(new THREE.Vector2(size.w, size.h), 0.12, 0.4, 0.9));
       return composer;
     } catch (e) {
       return null;
@@ -617,19 +627,21 @@
     return buf;
   }
 
-  function raceAudio() {
+  function raceAudio(volScale) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) {
       return {
         setSpeed: function () {},
+        setSteerLoad: function () {},
         boost: function () {},
         pickup: function () {},
+        setMaster: function () {},
         stop: function () {},
       };
     }
     const ctx = new Ctx();
     const master = ctx.createGain();
-    master.gain.value = 0.22;
+    master.gain.value = 0.24 * (volScale != null ? volScale : 0.85);
     master.connect(ctx.destination);
 
     const rumble = ctx.createBufferSource();
@@ -664,9 +676,39 @@
     cyl.connect(cylGain);
     cylGain.connect(master);
 
+    // High exhaust harmonic
+    const exhaust = ctx.createOscillator();
+    exhaust.type = "square";
+    exhaust.frequency.value = 90;
+    const exhaustFilter = ctx.createBiquadFilter();
+    exhaustFilter.type = "bandpass";
+    exhaustFilter.frequency.value = 380;
+    exhaustFilter.Q.value = 1.2;
+    const exhaustGain = ctx.createGain();
+    exhaustGain.gain.value = 0.02;
+    exhaust.connect(exhaustFilter);
+    exhaustFilter.connect(exhaustGain);
+    exhaustGain.connect(master);
+
+    // Tire / asphalt hiss + squeal layer
+    const tire = ctx.createBufferSource();
+    tire.buffer = makeNoiseBuffer(ctx, 1.2);
+    tire.loop = true;
+    const tireFilter = ctx.createBiquadFilter();
+    tireFilter.type = "bandpass";
+    tireFilter.frequency.value = 1400;
+    tireFilter.Q.value = 0.8;
+    const tireGain = ctx.createGain();
+    tireGain.gain.value = 0.01;
+    tire.connect(tireFilter);
+    tireFilter.connect(tireGain);
+    tireGain.connect(master);
+
     rumble.start();
     tone.start();
     cyl.start();
+    exhaust.start();
+    tire.start();
 
     function blip(freq, dur, type, vol) {
       const o = ctx.createOscillator();
@@ -684,13 +726,25 @@
     }
 
     return {
+      setMaster: function (v) {
+        master.gain.setTargetAtTime(0.24 * Math.max(0, Math.min(1, v)), ctx.currentTime, 0.05);
+      },
       setSpeed: function (speed, boosting) {
-        const rpm = 48 + speed * 920 + (boosting ? 80 : 0);
-        tone.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.07);
-        cyl.frequency.setTargetAtTime(rpm * 0.48, ctx.currentTime, 0.07);
-        rumbleFilter.frequency.setTargetAtTime(110 + speed * 380, ctx.currentTime, 0.08);
-        rumbleGain.gain.setTargetAtTime(0.22 + speed * 0.35 + (boosting ? 0.12 : 0), ctx.currentTime, 0.08);
-        toneGain.gain.setTargetAtTime(0.05 + speed * 0.1, ctx.currentTime, 0.08);
+        const rpm = 52 + speed * 980 + (boosting ? 110 : 0);
+        tone.frequency.setTargetAtTime(rpm, ctx.currentTime, 0.06);
+        cyl.frequency.setTargetAtTime(rpm * 0.46, ctx.currentTime, 0.06);
+        exhaust.frequency.setTargetAtTime(rpm * 1.35, ctx.currentTime, 0.08);
+        rumbleFilter.frequency.setTargetAtTime(110 + speed * 420, ctx.currentTime, 0.08);
+        rumbleGain.gain.setTargetAtTime(0.2 + speed * 0.38 + (boosting ? 0.14 : 0), ctx.currentTime, 0.08);
+        toneGain.gain.setTargetAtTime(0.045 + speed * 0.12, ctx.currentTime, 0.08);
+        exhaustGain.gain.setTargetAtTime(0.015 + speed * 0.06 + (boosting ? 0.04 : 0), ctx.currentTime, 0.1);
+        tireGain.gain.setTargetAtTime(0.008 + speed * 0.04, ctx.currentTime, 0.1);
+      },
+      setSteerLoad: function (load) {
+        // load 0..1 — tire squeal when cornering hard
+        const L = Math.max(0, Math.min(1, load));
+        tireFilter.frequency.setTargetAtTime(900 + L * 1600, ctx.currentTime, 0.05);
+        tireGain.gain.setTargetAtTime(0.01 + L * 0.12, ctx.currentTime, 0.04);
       },
       boost: function () {
         const noise = ctx.createBufferSource();
@@ -721,6 +775,8 @@
           rumble.stop();
           tone.stop();
           cyl.stop();
+          exhaust.stop();
+          tire.stop();
           ctx.close();
         } catch (e) {}
       },
@@ -900,16 +956,33 @@
     return facadeTexCache[v];
   }
 
-  // Smooth S-curves (low frequency so the ribbon stays continuous)
+  // Professional circuit path: long-wavelength S-curves + elevation + banking
   function roadCenterX(s) {
-    return Math.sin(s * 0.028) * 4.5 + Math.sin(s * 0.011) * 2.0;
+    return Math.sin(s * 0.022) * 6.2 + Math.sin(s * 0.0095) * 3.1 + Math.sin(s * 0.041) * 0.55;
   }
   function roadDxDs(s) {
-    return Math.cos(s * 0.028) * 4.5 * 0.028 + Math.cos(s * 0.011) * 2.0 * 0.011;
+    return (
+      Math.cos(s * 0.022) * 6.2 * 0.022 +
+      Math.cos(s * 0.0095) * 3.1 * 0.0095 +
+      Math.cos(s * 0.041) * 0.55 * 0.041
+    );
+  }
+  function roadD2xDs2(s) {
+    return (
+      -Math.sin(s * 0.022) * 6.2 * 0.022 * 0.022 -
+      Math.sin(s * 0.0095) * 3.1 * 0.0095 * 0.0095 -
+      Math.sin(s * 0.041) * 0.55 * 0.041 * 0.041
+    );
+  }
+  function roadHeight(s) {
+    return Math.sin(s * 0.014) * 1.15 + Math.sin(s * 0.0065) * 0.55;
   }
   function roadYaw(s) {
-    // Nose along tangent (dx, 0, -1); Three.js yaw 0 faces -Z
     return Math.atan2(roadDxDs(s), 1);
+  }
+  function roadBank(s) {
+    // Lean into curvature (radians) — subtle AAA-style camber
+    return Math.max(-0.14, Math.min(0.14, -roadD2xDs2(s) * 55));
   }
   function roadRight(s) {
     const yaw = roadYaw(s);
@@ -918,14 +991,18 @@
 
   function makeTrackCurve(finishAt) {
     const pts = [];
-    for (let s = -10; s <= finishAt + 36; s += 1) {
-      pts.push(new THREE.Vector3(roadCenterX(s), 0, -s));
+    for (let s = -12; s <= finishAt + 40; s += 0.75) {
+      pts.push(new THREE.Vector3(roadCenterX(s), roadHeight(s), -s));
     }
-    return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+    return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
   }
 
-  function makeRibbonGeometry(curve, width, segs) {
-    // Continuous flat ribbon — no gaps or elbow corners
+  function makeRibbonGeometry(curve, width, segs, opts) {
+    // Continuous banked ribbon — no gaps / elbow corners
+    opts = opts || {};
+    const yLift = opts.yLift != null ? opts.yLift : 0.02;
+    const uvScale = opts.uvScale != null ? opts.uvScale : 0.45;
+    const bankScale = opts.bankScale != null ? opts.bankScale : 1;
     const positions = [];
     const normals = [];
     const uvs = [];
@@ -935,17 +1012,26 @@
       const u = i / segs;
       const p = curve.getPointAt(u);
       const t = curve.getTangentAt(u).normalize();
-      const right = new THREE.Vector3().crossVectors(up, t).normalize();
+      let right = new THREE.Vector3().crossVectors(up, t).normalize();
       if (right.lengthSq() < 0.001) right.set(1, 0, 0);
+      // Approximate arc-length s from z for banking (track runs −Z)
+      const sApprox = -p.z;
+      const bank = roadBank(sApprox) * bankScale;
+      // Bank: rotate right/up around tangent
+      const cosB = Math.cos(bank);
+      const sinB = Math.sin(bank);
+      const bankedRight = right.clone().multiplyScalar(cosB).addScaledVector(up, sinB);
+      const bankedUp = up.clone().multiplyScalar(cosB).addScaledVector(right, -sinB).normalize();
       const half = width * 0.5;
-      const l = p.clone().addScaledVector(right, -half);
-      const r = p.clone().addScaledVector(right, half);
-      positions.push(l.x, 0.012, l.z, r.x, 0.012, r.z);
-      normals.push(0, 1, 0, 0, 1, 0);
-      uvs.push(0, u * segs * 0.35, 1, u * segs * 0.35);
+      const l = p.clone().addScaledVector(bankedRight, -half);
+      const r = p.clone().addScaledVector(bankedRight, half);
+      l.y += yLift;
+      r.y += yLift;
+      positions.push(l.x, l.y, l.z, r.x, r.y, r.z);
+      normals.push(bankedUp.x, bankedUp.y, bankedUp.z, bankedUp.x, bankedUp.y, bankedUp.z);
+      uvs.push(0, u * segs * uvScale, 1, u * segs * uvScale);
       if (i < segs) {
         const a = i * 2;
-        // CCW when viewed from +Y so FrontSide faces the sky (visible from chase cam)
         indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
       }
     }
@@ -954,8 +1040,45 @@
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
-    // Keep authored +Y normals — computeVertexNormals() was flipping the ribbon invisible
     return geo;
+  }
+
+  function loadRaceSettings() {
+    const defaults = {
+      steerMode: "both", // both | gyro | arrows
+      sensitivity: 1,
+      deadzone: 0.08,
+      soundVol: 0.85,
+      musicVol: 0.4,
+      quality: "auto",
+    };
+    try {
+      const raw = localStorage.getItem("wm-race-settings-v1");
+      if (!raw) return defaults;
+      return Object.assign({}, defaults, JSON.parse(raw));
+    } catch (e) {
+      return defaults;
+    }
+  }
+
+  function saveRaceSettings(s) {
+    try {
+      localStorage.setItem("wm-race-settings-v1", JSON.stringify(s));
+    } catch (e) {}
+  }
+
+  function resolveQuality(pref) {
+    if (pref && pref !== "auto") return pref;
+    if (preferSimpleRaceGfx()) return "medium";
+    try {
+      const cores = navigator.hardwareConcurrency || 4;
+      const mem = navigator.deviceMemory || 4;
+      if (cores >= 8 && mem >= 6) return "ultra";
+      if (cores >= 4) return "high";
+      return "medium";
+    } catch (e) {
+      return "high";
+    }
   }
 
   let photoFacadeMaps = null; // filled async from Venice HDR
@@ -1134,11 +1257,11 @@
         const r = roadRight(s);
         pts.push(new THREE.Vector3(
           roadCenterX(s) + r.x * offset,
-          0,
+          roadHeight(s),
           -s + r.z * offset
         ));
       }
-      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
     }
     const grassMat = new THREE.MeshLambertMaterial({ color: 0x2f6b34 });
     [-1, 1].forEach(function (side) {
@@ -1163,7 +1286,11 @@
         const town = makeWaterfrontBlock(block + si, map);
         const depthToward = 1.9;
         const distOut = RAIL + GRASS_STRIP + depthToward;
-        town.position.set(cx + side * right.x * distOut, 0, -z + side * right.z * distOut);
+        town.position.set(
+          cx + side * right.x * distOut,
+          roadHeight(z),
+          -z + side * right.z * distOut
+        );
         town.rotation.y = yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
         scene.add(town);
       });
@@ -1175,7 +1302,7 @@
       const r = roadRight(z);
       tree.position.set(
         roadCenterX(z) + side * r.x * (RAIL + 1.5),
-        0,
+        roadHeight(z),
         -z + side * r.z * (RAIL + 1.5)
       );
       tree.scale.setScalar(1.2);
@@ -1206,7 +1333,7 @@
       mesh.userData.trackS = z;
       mesh.userData.laneX = laneX;
       const r = roadRight(z);
-      mesh.position.set(roadCenterX(z) + r.x * laneX, 1.15, -z + r.z * laneX);
+      mesh.position.set(roadCenterX(z) + r.x * laneX, roadHeight(z) + 1.15, -z + r.z * laneX);
       scene.add(mesh);
       pickups.push(mesh);
       idx += 1;
@@ -1548,100 +1675,116 @@
       if (typeof location !== "undefined" && /(?:\?|&)short=1(?:&|$)/.test(location.search || "")) finishAt = 36;
       if (typeof window !== "undefined" && window.__RACE_SHORT__) finishAt = 36;
     } catch (e) {}
+    const settings = loadRaceSettings();
+    const quality = resolveQuality(settings.quality);
     const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const trackLen = finishAt + 40;
-    const ROAD_W = 7.4;
+    const ROAD_W = 7.6;
     const trackCurve = makeTrackCurve(finishAt);
-    const roadSegs = Math.max(120, Math.floor((finishAt + 46) / 0.75));
+    const dens = quality === "ultra" ? 0.45 : quality === "high" ? 0.55 : quality === "medium" ? 0.75 : 1.1;
+    const roadSegs = Math.max(160, Math.floor((finishAt + 52) / dens));
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(110, trackLen + 40),
-      new THREE.MeshLambertMaterial({ color: 0x3f7a42 })
+      new THREE.PlaneGeometry(140, trackLen + 50),
+      new THREE.MeshLambertMaterial({ color: 0x3a7340 })
     );
     grass.rotation.x = -Math.PI / 2;
-    grass.position.z = -finishAt * 0.5;
+    grass.position.set(0, -0.6, -finishAt * 0.5);
     grass.receiveShadow = true;
     scene.add(grass);
 
-    // Unlit / low-env materials so asphalt stays charcoal (HDRI was bleaching Standard mats)
     const roadMat = new THREE.MeshLambertMaterial({
       map: asphaltTexture(),
       color: 0x3a424c,
-      emissive: 0x12161c,
-      emissiveIntensity: 0.22,
+      emissive: 0x10141a,
+      emissiveIntensity: 0.18,
       side: THREE.DoubleSide,
     });
     const edgeMat = new THREE.MeshLambertMaterial({ color: 0xf2eee2, side: THREE.DoubleSide });
-    const dashMat = new THREE.MeshLambertMaterial({ color: 0xe6c24a, side: THREE.DoubleSide });
+    const dashMat = new THREE.MeshLambertMaterial({
+      map: dashTexture(),
+      color: 0xffffff,
+      transparent: true,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     const railMat = new THREE.MeshLambertMaterial({ color: 0x4a5560, side: THREE.DoubleSide });
 
-    // One continuous ribbon — no segment gaps / elbow corners
-    const road = new THREE.Mesh(makeRibbonGeometry(trackCurve, ROAD_W, roadSegs), roadMat);
+    const road = new THREE.Mesh(
+      makeRibbonGeometry(trackCurve, ROAD_W, roadSegs, { yLift: 0.04, uvScale: 0.5 }),
+      roadMat
+    );
     road.receiveShadow = true;
     scene.add(road);
 
     function lateralCurve(offset) {
       const pts = [];
-      for (let s = -10; s <= finishAt + 36; s += 1) {
+      for (let s = -12; s <= finishAt + 40; s += 0.75) {
         const r = roadRight(s);
+        const bank = roadBank(s);
+        const upY = Math.cos(bank);
+        const upLat = Math.sin(bank);
         pts.push(new THREE.Vector3(
           roadCenterX(s) + r.x * offset,
-          0,
+          roadHeight(s) + upLat * offset * 0.15,
           -s + r.z * offset
         ));
+        void upY;
       }
-      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.08);
     }
-    [-3.4, 3.4].forEach(function (lat) {
-      const edge = new THREE.Mesh(makeRibbonGeometry(lateralCurve(lat), 0.14, roadSegs), edgeMat);
-      edge.position.y = 0.008;
-      scene.add(edge);
+    [-3.5, 3.5].forEach(function (lat) {
+      scene.add(new THREE.Mesh(
+        makeRibbonGeometry(lateralCurve(lat), 0.16, roadSegs, { yLift: 0.05, bankScale: 0 }),
+        edgeMat
+      ));
     });
-    // Continuous metal rail ribbons (not broken boxes)
-    [-4.15, 4.15].forEach(function (lat) {
-      // Two continuous rail ribbons (top + mid) so edges read as metal barriers
-      [0.42, 0.68].forEach(function (railY) {
-        const railGeo = makeRibbonGeometry(lateralCurve(lat), 0.16, roadSegs);
-        const pos = railGeo.attributes.position;
-        for (let i = 0; i < pos.count; i++) pos.setY(i, railY);
-        pos.needsUpdate = true;
-        const rail = new THREE.Mesh(railGeo, railMat);
-        rail.castShadow = true;
+    // Continuous center dashes that follow the spline (not discrete planes)
+    scene.add(new THREE.Mesh(
+      makeRibbonGeometry(trackCurve, 0.18, roadSegs, { yLift: 0.055, uvScale: 0.55, bankScale: 0.4 }),
+      dashMat
+    ));
+
+    [-4.2, 4.2].forEach(function (lat) {
+      [0.38, 0.72].forEach(function (railLift) {
+        const rail = new THREE.Mesh(
+          makeRibbonGeometry(lateralCurve(lat), 0.14, roadSegs, { yLift: railLift, bankScale: 0 }),
+          railMat
+        );
+        rail.castShadow = quality !== "low";
         scene.add(rail);
       });
-      for (let s = 0; s < finishAt + 10; s += 2.8) {
+      const postStep = quality === "low" ? 4.2 : 2.6;
+      for (let s = 0; s < finishAt + 10; s += postStep) {
         const r = roadRight(s);
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.1), railMat);
-        post.position.set(roadCenterX(s) + r.x * lat, 0.39, -s + r.z * lat);
-        post.castShadow = true;
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.82, 0.1), railMat);
+        post.position.set(
+          roadCenterX(s) + r.x * lat,
+          roadHeight(s) + 0.4,
+          -s + r.z * lat
+        );
+        post.castShadow = quality !== "low";
         scene.add(post);
       }
     });
 
-    for (let s = 0; s < finishAt + 10; s += 5.2) {
-      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.1), dashMat);
-      const yaw = roadYaw(s);
-      dash.rotation.order = "YXZ";
-      dash.rotation.y = yaw;
-      dash.rotation.x = -Math.PI / 2;
-      dash.position.set(roadCenterX(s), 0.03, -s);
-      scene.add(dash);
-    }
-
     const finishLine = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.2, 1.2),
-      new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
+      new THREE.PlaneGeometry(7.4, 1.3),
+      new THREE.MeshLambertMaterial({ color: 0xffffff })
     );
     finishLine.rotation.order = "YXZ";
     finishLine.rotation.y = roadYaw(finishAt);
-    finishLine.rotation.x = -Math.PI / 2;
-    finishLine.position.set(roadCenterX(finishAt), 0.04, -finishAt);
+    finishLine.rotation.x = -Math.PI / 2 + roadBank(finishAt) * 0.2;
+    finishLine.position.set(roadCenterX(finishAt), roadHeight(finishAt) + 0.06, -finishAt);
     scene.add(finishLine);
 
     function trackPos(laneX, s) {
       const r = roadRight(s);
+      const bank = roadBank(s);
+      const y = roadHeight(s) + Math.sin(bank) * laneX * 0.2;
       return {
         x: roadCenterX(s) + r.x * laneX,
+        y: y,
         z: -s + r.z * laneX,
       };
     }
@@ -1682,7 +1825,7 @@
     ];
     rivals.forEach(function (r) {
       const pos = trackPos(r.x, r.dist);
-      r.mesh.position.set(pos.x, 0, pos.z);
+      r.mesh.position.set(pos.x, pos.y, pos.z);
       r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
       r.mesh.visible = false;
       scene.add(r.mesh);
@@ -1693,9 +1836,9 @@
       player = obj;
       player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
       const pos = trackPos(x, dist);
-      player.position.set(pos.x, 0, pos.z);
+      player.position.set(pos.x, pos.y, pos.z);
       playerWheels = collectWheels(player);
-      addGlowLights(player);
+      if (quality !== "low") addGlowLights(player);
       scene.add(player);
     }
 
@@ -1703,7 +1846,7 @@
       if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
       rivals[i].mesh = obj;
       const pos = trackPos(rivals[i].x, rivals[i].dist);
-      rivals[i].mesh.position.set(pos.x, 0, pos.z);
+      rivals[i].mesh.position.set(pos.x, pos.y, pos.z);
       rivals[i].mesh.rotation.y = (obj.userData.faceYaw || 0) + roadYaw(rivals[i].dist);
       rivals[i].wheels = collectWheels(obj);
       rivals[i].mesh.visible = true;
@@ -1740,10 +1883,20 @@
     // Per-car speeds: newer unlocks (higher tier) are faster — race stays under 2 min
     const BASE_SPEED = raceSpeeds.base;
     const BOOST_SPEED = raceSpeeds.boost;
-    const STEER = 6.2;
+    const STEER_ACCEL = 14; // lateral accel toward target lane velocity
     const LANE_MAX = 2.45;
     const BOOST_SECS = 1.35;
     const SIM_DT = 1 / 30;
+    const sens = Math.max(0.4, Math.min(1.8, Number(settings.sensitivity) || 1));
+    const deadzone = Math.max(0.02, Math.min(0.25, Number(settings.deadzone) || 0.08));
+    let speed = BASE_SPEED * 0.55;
+    let steerVel = 0;
+    let smoothSteer = 0;
+    let bodyRoll = 0;
+    let bodyPitch = 0;
+    let camDistLag = 0;
+    let camXLag = 0;
+    let displayedKmh = 0;
 
     function resetTiltCalibration() {
       tiltCenter = null;
@@ -1774,10 +1927,10 @@
       if (Math.abs(delta) < 3.5) {
         tiltCenter = tiltCenter * 0.97 + raw * 0.03;
       }
-      const t = steerFromDelta(delta, 4.5, 28);
-      gyroSteer = gyroSteer * 0.4 + t * 0.6;
-      if (Math.abs(gyroSteer) < 0.015) gyroSteer = 0;
-      if (Math.abs(gyroSteer) > 0.02) gyroActive = true;
+      const t = steerFromDelta(delta, 3.8 / sens, 26 / sens) * sens;
+      gyroSteer = gyroSteer * 0.45 + t * 0.55;
+      if (Math.abs(gyroSteer) < deadzone) gyroSteer = 0;
+      if (Math.abs(gyroSteer) > deadzone) gyroActive = true;
     }
 
     function onDeviceOrientation(e) {
@@ -1820,9 +1973,9 @@
         composer = null;
       }
     }
-    const audio = raceAudio();
+    const audio = raceAudio(settings.soundVol);
     const startedAt = performance.now();
-    if (!simple) addGlowLights(player);
+    if (!simple && quality !== "low") addGlowLights(player);
     window.addEventListener("resize", resize);
     window.addEventListener("orientationchange", onOrientationChange);
     let screenOriHandler = null;
@@ -1842,6 +1995,19 @@
       if (lootHud) lootHud.textContent = "A " + lettersGot + " · 1 " + numbersGot + " · +" + nitrosGot + " nitro";
       const boostBtn = document.getElementById("raceBoostBtn");
       if (boostBtn) boostBtn.textContent = nitroCharges > 0 ? "Nitro ×" + nitroCharges : "No nitro";
+      const speedEl = document.getElementById("raceSpeedHud");
+      if (speedEl) speedEl.textContent = Math.round(displayedKmh) + " km/h";
+      const rpmEl = document.getElementById("raceRpmHud");
+      if (rpmEl) {
+        const rpmPct = Math.min(100, (speed / BOOST_SPEED) * 100);
+        rpmEl.style.setProperty("--rpm", rpmPct + "%");
+        rpmEl.setAttribute("aria-valuenow", String(Math.round(rpmPct)));
+      }
+      const posEl = document.getElementById("racePosHud");
+      if (posEl) {
+        const place = 1 + rivals.filter(function (r) { return r.dist >= dist; }).length;
+        posEl.textContent = "P" + place;
+      }
     }
 
     function worldX(laneX, s) {
@@ -1849,12 +2015,14 @@
     }
 
     function tryCollect() {
-      const px = worldX(x, dist);
+      // Compare in track space (s + lane), not raw XYZ — curves make z ≠ −s with lateral offset
       pickups.forEach(function (p) {
         if (p.userData.taken) return;
-        const dz = Math.abs(-p.position.z - dist);
-        const dx = Math.abs(p.position.x - px);
-        if (dz < 1.6 && dx < 1.45) {
+        const s = p.userData.trackS != null ? p.userData.trackS : -p.position.z;
+        const lx = p.userData.laneX != null ? p.userData.laneX : 0;
+        const ds = Math.abs(s - dist);
+        const dx = Math.abs(lx - x);
+        if (ds < 1.7 && dx < 1.55) {
           p.userData.taken = true;
           p.visible = false;
           if (p.userData.kind === "nitro") {
@@ -1873,39 +2041,60 @@
     }
 
     function steerInput() {
-      // Buttons / keys / touch override tilt while held
-      if (keys.left && !keys.right) return -1;
-      if (keys.right && !keys.left) return 1;
+      const mode = settings.steerMode || "both";
+      const arrow = keys.left && !keys.right ? -1 : keys.right && !keys.left ? 1 : 0;
+      if (mode === "arrows") return arrow;
+      if (mode === "gyro") return arrow || gyroSteer; // arrows still emergency override
+      // both: buttons override tilt while held
+      if (arrow) return arrow;
       return gyroSteer;
     }
 
     function step(dt) {
       if (!running || finished) return;
-      const steer = steerInput();
-      x += steer * STEER * dt;
-      x = Math.max(-LANE_MAX, Math.min(LANE_MAX, x));
+      const rawSteer = steerInput();
+      // Progressive steering — smooth input, speed-dependent authority
+      smoothSteer += (rawSteer - smoothSteer) * Math.min(1, dt * 10);
+      const speedFactor = Math.max(0.45, Math.min(1.15, 1.15 - (speed / BOOST_SPEED) * 0.55));
+      const targetSteerVel = smoothSteer * 5.4 * sens * speedFactor;
+      steerVel += (targetSteerVel - steerVel) * Math.min(1, dt * STEER_ACCEL * 0.35);
+      // Soft traction limit — mild overshoot then settle (arcade drift feel)
+      const slip = Math.abs(steerVel) > 4.2 ? 0.92 : 1;
+      x += steerVel * slip * dt;
+      if (x > LANE_MAX || x < -LANE_MAX) {
+        x = Math.max(-LANE_MAX, Math.min(LANE_MAX, x));
+        steerVel *= 0.35;
+      }
+
       const boosting = boostLeft > 0;
-      const spd = boosting ? BOOST_SPEED : BASE_SPEED;
-      dist += spd * dt;
+      const targetSpd = boosting ? BOOST_SPEED : BASE_SPEED;
+      // Inertia: accelerate / coast toward cruise
+      const accel = boosting ? 18 : speed < targetSpd ? 7.5 : 5.5;
+      speed += (targetSpd - speed) * Math.min(1, dt * (accel / 10));
+      dist += speed * dt;
       if (boostLeft > 0) boostLeft = Math.max(0, boostLeft - dt);
       tryCollect();
 
       const face = player.userData.faceYaw || 0;
       const yaw = roadYaw(dist);
-      const steerYaw = -steer * 0.14;
-      const roll = -steer * 0.045;
+      const bank = roadBank(dist);
+      const steerYaw = -smoothSteer * 0.16 * speedFactor;
+      bodyRoll += ((-smoothSteer * 0.09 - bank * 0.35) - bodyRoll) * Math.min(1, dt * 8);
+      const pitchTarget = boosting ? -0.035 : (speed < targetSpd - 0.5 ? 0.02 : 0);
+      bodyPitch += (pitchTarget - bodyPitch) * Math.min(1, dt * 6);
       const pPos = trackPos(x, dist);
-      player.position.set(pPos.x, 0, pPos.z);
-      player.rotation.set(0, face + yaw + steerYaw, roll);
-      playerWheels.forEach(function (wheel) { wheel.rotateX(spd * dt * 4.5); });
+      player.position.set(pPos.x, pPos.y, pPos.z);
+      player.rotation.set(bodyPitch, face + yaw + steerYaw, bodyRoll);
+      playerWheels.forEach(function (wheel) { wheel.rotateX(speed * dt * 4.8); });
 
       rivals.forEach(function (r, i) {
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
         const rp = trackPos(r.x, r.dist);
-        r.mesh.position.set(rp.x, 0, rp.z);
+        r.mesh.position.set(rp.x, rp.y, rp.z);
         r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
+        r.mesh.rotation.z = -roadBank(r.dist) * 0.35;
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
@@ -1914,15 +2103,18 @@
         if (p.userData.taken) return;
         const s = p.userData.trackS != null ? p.userData.trackS : -p.position.z;
         const lx = p.userData.laneX != null ? p.userData.laneX : 0;
-        p.position.x = worldX(lx, s);
-        p.position.y = 1.15 + Math.sin(now * 0.004 + p.position.z) * 0.14;
-        const pulse = 1.25 + Math.sin(now * 0.006 + p.position.z) * 0.12;
+        const pp = trackPos(lx, s);
+        p.position.x = pp.x;
+        p.position.z = pp.z;
+        p.position.y = pp.y + 1.15 + Math.sin(now * 0.004 + s) * 0.14;
+        const pulse = 1.25 + Math.sin(now * 0.006 + s) * 0.12;
         p.scale.set(pulse, pulse, 1);
       });
 
-      camera.fov = boosting ? 64 : 55;
-      camera.updateProjectionMatrix();
-      audio.setSpeed(spd / BOOST_SPEED, boosting);
+      const spdNorm = speed / BOOST_SPEED;
+      displayedKmh = (raceSpeeds.vmax || 120) * (0.35 + spdNorm * 0.65) * (boosting ? 1.08 : 1);
+      audio.setSpeed(spdNorm, boosting);
+      if (audio.setSteerLoad) audio.setSteerLoad(Math.abs(smoothSteer) * (0.4 + spdNorm * 0.6));
       updateHud();
 
       if (dist >= finishAt) {
@@ -1961,13 +2153,19 @@
       if (!running) return;
       catchUp();
       // Sit slightly outside the lane and look farther ahead so S-curves read
-      const camBack = Math.max(0, dist - 5.5);
-      const lookS = dist + 14;
-      const camP = trackPos(x * 0.15, camBack);
-      const lookP = trackPos(x * 0.35, lookS);
-      // Stay a bit behind the car along -Z while hugging the curve laterally
-      camera.position.set(camP.x, 2.55, camP.z + 7.6);
-      camera.lookAt(lookP.x, 0.45, lookP.z);
+      // Chase cam with lag — follows road height/curve, eases on accel/brake
+      const targetBack = 5.2 + (speed / BOOST_SPEED) * 1.4;
+      camDistLag += (targetBack - camDistLag) * 0.08;
+      camXLag += (x - camXLag) * 0.12;
+      const camBack = Math.max(0, dist - camDistLag);
+      const lookS = dist + 12 + (speed / BOOST_SPEED) * 4;
+      const camP = trackPos(camXLag * 0.2, camBack);
+      const lookP = trackPos(camXLag * 0.45, lookS);
+      const fovTarget = 52 + (speed / BOOST_SPEED) * 10 + (boostLeft > 0 ? 4 : 0);
+      camera.fov += (fovTarget - camera.fov) * 0.08;
+      camera.updateProjectionMatrix();
+      camera.position.set(camP.x, camP.y + 2.35 + bodyPitch * 2, camP.z + 6.8 + camDistLag * 0.15);
+      camera.lookAt(lookP.x, lookP.y + 0.55, lookP.z);
       // Slow cloud drift in camera space (keeps sky lively without world fog washout)
       if (skyFx && skyFx.clouds) {
         const t = performance.now() * 0.00015;
@@ -2198,6 +2396,10 @@
     steerFromDelta: steerFromDelta,
     roadCenterX: roadCenterX,
     roadYaw: roadYaw,
+    roadHeight: roadHeight,
+    loadRaceSettings: loadRaceSettings,
+    saveRaceSettings: saveRaceSettings,
+    resolveQuality: resolveQuality,
     thumb: thumb,
     paintThumbs: paintThumbs,
   };

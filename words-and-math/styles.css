@@ -1789,19 +1789,56 @@ button {
 
 .race-hud {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  gap: 6px;
   padding: 6px 4px;
   font-weight: 800;
   color: var(--ink);
 }
 
+.race-hud-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .race-clock,
 .race-nitro-hud,
-.race-loot-hud {
+.race-loot-hud,
+.race-speed-hud,
+.race-pos-hud {
   font-size: 0.95rem;
+}
+
+.race-speed-hud {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.race-pos-hud {
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+}
+
+.race-rpm {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.12);
+  overflow: hidden;
+}
+
+.race-rpm-fill {
+  display: block;
+  height: 100%;
+  width: var(--rpm, 0%);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #22c55e, #eab308 70%, #ef4444);
+  transition: width 0.08s linear;
 }
 
 .race-nitro-hud {
@@ -1819,6 +1856,60 @@ button {
   font-size: 0.8rem;
   color: var(--ink-soft);
   opacity: 0.9;
+}
+
+.race-controls-premium {
+  align-items: stretch;
+}
+
+.race-steer-btn {
+  flex: 1 1 0;
+  min-width: 72px;
+  min-height: 64px;
+  border: 0;
+  border-radius: 18px;
+  font-size: 1.55rem;
+  font-weight: 800;
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.55);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 8px 20px rgba(15, 23, 42, 0.12);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: none;
+}
+
+.race-steer-btn:active,
+.race-steer-btn.is-held {
+  background: rgba(43, 182, 115, 0.55);
+  transform: scale(0.98);
+}
+
+.race-nitro-btn {
+  min-width: 110px;
+  min-height: 64px;
+}
+
+.race-settings-btn {
+  min-width: 52px;
+  min-height: 64px;
+}
+
+.race-settings-modal .race-setting {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0;
+  font-weight: 700;
+}
+
+.race-settings-modal select,
+.race-settings-modal input[type="range"] {
+  width: 100%;
 }
 
 .race-lobby,
