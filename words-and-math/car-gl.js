@@ -790,176 +790,160 @@
     return g;
   }
 
-  function makeHouse(color) {
-    const g = new THREE.Group();
-    const body = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 1.5, 1.8),
-      new THREE.MeshStandardMaterial({ color: color || 0xf2d6b3, roughness: 0.8 })
-    );
-    body.position.y = 0.75;
-    g.add(body);
-    const roof = new THREE.Mesh(
-      new THREE.ConeGeometry(1.7, 1.1, 4),
-      new THREE.MeshStandardMaterial({ color: 0xb33a2b, roughness: 0.75 })
-    );
-    roof.position.y = 2.05;
-    roof.rotation.y = Math.PI / 4;
-    g.add(roof);
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(0.45, 0.8, 0.08),
-      new THREE.MeshStandardMaterial({ color: 0x5b3a1e, roughness: 0.7 })
-    );
-    door.position.set(0, 0.4, 0.92);
-    g.add(door);
-    [[-0.55, 0.9], [0.55, 0.9]].forEach(function (p) {
-      const win = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.4, 0.4),
-        new THREE.MeshStandardMaterial({ color: 0x9ec9e8, emissive: 0x6aa8d8, emissiveIntensity: 0.25, roughness: 0.4 })
-      );
-      win.position.set(p[0], p[1], 0.91);
-      g.add(win);
-    });
-    return g;
-  }
-
-  function drawSevenSeg(ctx, digit, cx, cy, scale) {
-    const segs = {
-      a: [-18, -40, 36, 8],
-      b: [14, -30, 8, 28],
-      c: [14, 4, 8, 28],
-      d: [-18, 32, 36, 8],
-      e: [-22, 4, 8, 28],
-      f: [-22, -30, 8, 28],
-      g: [-18, -4, 36, 8],
-    };
-    const map = {
-      "0": "abcdef",
-      "1": "bc",
-      "2": "abged",
-      "3": "abcdg",
-      "4": "fgbc",
-      "5": "afgcd",
-      "6": "afgedc",
-      "7": "abc",
-      "8": "abcdefg",
-      "9": "abcdfg",
-    };
-    const on = map[String(digit)] || "";
-    ctx.fillStyle = "#111111";
-    for (let i = 0; i < on.length; i++) {
-      const s = segs[on.charAt(i)];
-      if (!s) continue;
-      ctx.fillRect(cx + s[0] * scale, cy + s[1] * scale, s[2] * scale, s[3] * scale);
+  function makeWaterfrontFacadeTexture(variant) {
+    // Dense European waterfront town — terracotta / stone / shutter detail
+    const c = document.createElement("canvas");
+    c.width = 640;
+    c.height = 480;
+    const ctx = c.getContext("2d");
+    const palettes = [
+      ["#c4784a", "#a85c38", "#d9a078", "#6e3a22", "#4a6a88"],
+      ["#dcc9a8", "#c4b090", "#efe2c8", "#7a6548", "#5a7a98"],
+      ["#b84838", "#983828", "#d07060", "#5a2818", "#3a5a78"],
+      ["#c8b8a8", "#a89888", "#e0d4c8", "#5a5048", "#486878"],
+      ["#c89058", "#a87040", "#e0b080", "#604028", "#406080"],
+    ];
+    const pal = palettes[variant % palettes.length];
+    // Soft sky wash at top (blends under clouds)
+    const sky = ctx.createLinearGradient(0, 0, 0, 200);
+    sky.addColorStop(0, "#8ec4e0");
+    sky.addColorStop(1, "#c8dde8");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 640, 200);
+    // Canal water at bottom
+    const water = ctx.createLinearGradient(0, 380, 0, 480);
+    water.addColorStop(0, "#2a5a6e");
+    water.addColorStop(0.5, "#1e4860");
+    water.addColorStop(1, "#163848");
+    ctx.fillStyle = water;
+    ctx.fillRect(0, 380, 640, 100);
+    // Specular ripples
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = "rgba(180,220,240," + (0.08 + (i % 3) * 0.04) + ")";
+      ctx.fillRect(10 + i * 35, 400 + (i % 4) * 12, 28, 3);
     }
-  }
-
-  function makeSpeedSignTexture() {
-    const canvas = document.createElement("canvas");
-    canvas.width = 256;
-    canvas.height = 320;
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, 256, 320);
-    // SPEED LIMIT plate
-    ctx.fillStyle = "#111111";
-    ctx.fillRect(12, 6, 232, 60);
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(18, 12, 220, 48);
-    ctx.fillStyle = "#111111";
-    ctx.font = "bold 26px Arial, Helvetica, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("SPEED LIMIT", 128, 38);
-    // If fonts fail in some environments, keep a hard-drawn fallback line under the text
-    if (!ctx.measureText("SPEED LIMIT").width) {
-      ctx.fillRect(40, 34, 176, 8);
+    // Quay
+    ctx.fillStyle = "#8a8274";
+    ctx.fillRect(0, 368, 640, 14);
+    ctx.fillStyle = "#6a6458";
+    ctx.fillRect(0, 378, 640, 4);
+    // Building columns packed tight
+    const cols = 5 + (variant % 2);
+    const colW = 640 / cols;
+    for (let i = 0; i < cols; i++) {
+      const x = i * colW;
+      const h = 200 + ((i * 41 + variant * 23) % 110);
+      const y = 368 - h;
+      // Wall with vertical shading
+      const wall = ctx.createLinearGradient(x, 0, x + colW, 0);
+      wall.addColorStop(0, pal[1]);
+      wall.addColorStop(0.45, pal[0]);
+      wall.addColorStop(1, pal[1]);
+      ctx.fillStyle = wall;
+      ctx.fillRect(x + 2, y, colW - 4, h);
+      // Roof cornice
+      ctx.fillStyle = pal[3];
+      ctx.fillRect(x, y - 16, colW, 18);
+      ctx.fillStyle = pal[2];
+      ctx.fillRect(x + 4, y - 10, colW - 8, 6);
+      // Windows + shutters
+      const rows = Math.max(3, Math.floor(h / 40));
+      for (let r = 0; r < rows; r++) {
+        for (let w = 0; w < 3; w++) {
+          const wx = x + 12 + w * ((colW - 24) / 3);
+          const wy = y + 22 + r * (h / (rows + 0.5));
+          if (wy + 24 > 360) continue;
+          // Shutters
+          ctx.fillStyle = pal[4];
+          ctx.fillRect(wx - 4, wy, 8, 26);
+          ctx.fillRect(wx + 22, wy, 8, 26);
+          const lit = ((i + r + w + variant) % 4) !== 0;
+          ctx.fillStyle = lit ? "#dceaf8" : "#2a3848";
+          ctx.fillRect(wx + 5, wy + 2, 16, 22);
+          if (lit) {
+            ctx.fillStyle = "rgba(255,230,160,0.35)";
+            ctx.fillRect(wx + 5, wy + 2, 16, 22);
+          }
+          // Sill
+          ctx.fillStyle = "rgba(0,0,0,0.25)";
+          ctx.fillRect(wx + 3, wy + 24, 20, 3);
+        }
+      }
+      // Arched door
+      ctx.fillStyle = "#2a1c12";
+      ctx.beginPath();
+      ctx.moveTo(x + colW * 0.32, 368);
+      ctx.lineTo(x + colW * 0.32, 330);
+      ctx.quadraticCurveTo(x + colW * 0.5, 312, x + colW * 0.68, 330);
+      ctx.lineTo(x + colW * 0.68, 368);
+      ctx.fill();
     }
-    // circular speed badge
-    ctx.beginPath();
-    ctx.arc(128, 200, 100, 0, Math.PI * 2);
-    ctx.fillStyle = "#c41e3a";
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(128, 200, 82, 0, Math.PI * 2);
-    ctx.fillStyle = "#ffffff";
-    ctx.fill();
-    drawSevenSeg(ctx, "6", 78, 200, 1.15);
-    drawSevenSeg(ctx, "5", 178, 200, 1.15);
-    const tex = new THREE.CanvasTexture(canvas);
+    // Warm sun wash from the right
+    const wash = ctx.createLinearGradient(0, 0, 640, 0);
+    wash.addColorStop(0, "rgba(255,210,140,0)");
+    wash.addColorStop(1, "rgba(255,200,120,0.18)");
+    ctx.fillStyle = wash;
+    ctx.fillRect(0, 120, 640, 260);
+    const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     tex.minFilter = THREE.LinearFilter;
     tex.magFilter = THREE.LinearFilter;
     return tex;
   }
 
-  function makeSpeedSign() {
+  const facadeTexCache = [];
+  function facadeTexture(variant) {
+    const v = variant % 5;
+    if (!facadeTexCache[v]) facadeTexCache[v] = makeWaterfrontFacadeTexture(v);
+    return facadeTexCache[v];
+  }
+
+  function makeWaterfrontBlock(variant) {
     const g = new THREE.Group();
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.07, 0.07, 2.4, 6),
-      new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.55, roughness: 0.4 })
-    );
-    pole.position.y = 1.2;
-    g.add(pole);
-    // PlaneGeometry faces +Z by default — camera looks from +Z toward -Z, so no Y flip
+    const w = 9.5 + (variant % 3) * 1.2;
+    const h = 5.8 + (variant % 4) * 0.7;
     const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.7, 2.1),
-      new THREE.MeshBasicMaterial({
-        map: makeSpeedSignTexture(),
-        transparent: true,
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({
+        map: facadeTexture(variant),
+        roughness: 0.65,
+        metalness: 0.12,
         side: THREE.DoubleSide,
-        depthWrite: true,
       })
     );
-    face.position.set(0, 2.55, 0.04);
+    face.position.y = h * 0.42;
+    face.castShadow = true;
+    face.receiveShadow = true;
     g.add(face);
-    const back = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.7, 2.1),
-      new THREE.MeshBasicMaterial({ color: 0xe8e8e8, side: THREE.DoubleSide })
+    const depth = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.95, h * 0.9, 2.2),
+      new THREE.MeshStandardMaterial({ color: 0x7a6555, roughness: 0.82, metalness: 0.06 })
     );
-    back.position.set(0, 2.55, -0.02);
-    g.add(back);
+    depth.position.set(0, h * 0.38, -1.1);
+    depth.castShadow = true;
+    g.add(depth);
     return g;
   }
 
   function addRoadsideScenery(scene, finishAt) {
-    const houseColors = [0xf2d6b3, 0xe8c4a0, 0xdde6f0, 0xf5e6c8, 0xc9d6c2, 0xf0c9b0];
-    let step = 0;
-    for (let z = 1; z < finishAt + 14; z += 1.8) {
-      [ -1, 1 ].forEach(function (side, si) {
-        const tree = makeTree();
-        tree.position.set(side * (5.05 + ((z + si * 3) % 5) * 0.32), 0, -z - si * 0.4);
-        tree.scale.setScalar(0.85 + ((z + si) % 5) * 0.14);
-        scene.add(tree);
-        if ((step + si) % 2 === 0) {
-          const tree2 = makeTree();
-          tree2.position.set(side * (6.4 + (z % 4) * 0.35), 0, -z - 0.95);
-          tree2.scale.setScalar(0.6 + (si % 2) * 0.35);
-          scene.add(tree2);
-        }
-        if ((step + si) % 3 === 0) {
-          const tree3 = makeTree();
-          tree3.position.set(side * (7.6 + (step % 3) * 0.25), 0, -z - 0.2);
-          tree3.scale.setScalar(1.05 + (si * 0.15));
-          scene.add(tree3);
-        }
+    // Continuous waterfront walls on both sides + sparse trees — no speed signs
+    let block = 0;
+    for (let z = 2; z < finishAt + 16; z += 8.5) {
+      [-1, 1].forEach(function (side, si) {
+        const town = makeWaterfrontBlock(block + si);
+        town.position.set(side * 6.4, 0, -z - si * 2.2);
+        town.rotation.y = side > 0 ? -0.18 : 0.18;
+        scene.add(town);
       });
-      // Houses often, alternating sides, close enough to read
-      if (step % 2 === 0) {
-        const side = step % 4 === 0 ? -1 : 1;
-        const house = makeHouse(houseColors[step % houseColors.length]);
-        house.position.set(side * 6.55, 0, -z - 0.7);
-        house.rotation.y = side > 0 ? -0.55 : 0.55;
-        house.scale.setScalar(1.25);
-        scene.add(house);
-      }
-      step += 1;
+      block += 1;
     }
-    // Speed Limit 65 — near start, then every ~10 units (face toward camera / +Z)
-    for (let z = 3; z < finishAt; z += 10) {
-      const side = Math.floor(z / 10) % 2 === 0 ? 1 : -1;
-      const sign = makeSpeedSign();
-      sign.position.set(side * 4.25, 0, -z);
-      sign.scale.setScalar(1.2);
-      scene.add(sign);
+    // A few trees between curb and town walls
+    for (let z = 12; z < finishAt + 8; z += 28) {
+      const side = Math.floor(z / 28) % 2 === 0 ? 1 : -1;
+      const tree = makeTree();
+      tree.position.set(side * 4.55, 0, -z);
+      tree.scale.setScalar(1.15);
+      scene.add(tree);
     }
   }
 
@@ -1307,13 +1291,15 @@
   function startRace(canvas, car, onDone) {
     const simple = preferSimpleRaceGfx();
     const renderer = makeRenderer(canvas, { simple: simple });
-    renderer.toneMappingExposure = simple ? 1.05 : 0.88;
+    // Warmer filmic exposure like the old Venice photoreal race
+    renderer.toneMappingExposure = simple ? 0.95 : 0.82;
     const scene = new THREE.Scene();
-    // Gradient sky texture — never use HDRI as race background on iOS
-    scene.fog = new THREE.Fog(0xb7d8ee, 60, 150);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 220);
+    // Soft fog so waterfront blocks + sky/clouds stay readable
+    scene.fog = new THREE.Fog(0xb8d4ea, 90, 200);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 240);
     addLights(scene);
-    if (!simple) applyStudio(renderer, scene, false);
+    // HDRI as environment (reflections) on all devices — never as background (iOS haze)
+    applyStudio(renderer, scene, false);
     let composer = null;
     // Camera must be in the scene for camera-space sun/clouds to render
     scene.add(camera);
@@ -1328,7 +1314,7 @@
 
     const grass = new THREE.Mesh(
       new THREE.PlaneGeometry(90, trackLen + 40),
-      new THREE.MeshStandardMaterial({ color: 0x3f9a4a, roughness: 0.92 })
+      new THREE.MeshStandardMaterial({ color: 0x5a8f5e, roughness: 0.88, metalness: 0.02 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.z = -finishAt * 0.5;
@@ -1337,7 +1323,13 @@
 
     const road = new THREE.Mesh(
       new THREE.PlaneGeometry(7.4, trackLen + 40),
-      new THREE.MeshStandardMaterial({ map: asphaltTexture(), color: 0x9aa3ad, roughness: 0.22, metalness: 0.38 })
+      new THREE.MeshStandardMaterial({
+        map: asphaltTexture(),
+        color: 0xa8b0b8,
+        roughness: 0.14,
+        metalness: 0.55,
+        envMapIntensity: 1.15,
+      })
     );
     road.rotation.x = -Math.PI / 2;
     road.position.set(0, 0.01, -finishAt * 0.5);
