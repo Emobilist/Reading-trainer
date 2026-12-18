@@ -749,6 +749,202 @@
     return sprite;
   }
 
+  function makeTree() {
+    const g = new THREE.Group();
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.12, 0.18, 0.9, 6),
+      new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 })
+    );
+    trunk.position.y = 0.45;
+    g.add(trunk);
+    const leaves = new THREE.Mesh(
+      new THREE.ConeGeometry(0.85, 1.6, 7),
+      new THREE.MeshStandardMaterial({ color: 0x2f8f45, roughness: 0.85 })
+    );
+    leaves.position.y = 1.45;
+    g.add(leaves);
+    const top = new THREE.Mesh(
+      new THREE.ConeGeometry(0.55, 1.0, 7),
+      new THREE.MeshStandardMaterial({ color: 0x3aa854, roughness: 0.85 })
+    );
+    top.position.y = 2.15;
+    g.add(top);
+    return g;
+  }
+
+  function makeHouse(color) {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 1.5, 1.8),
+      new THREE.MeshStandardMaterial({ color: color || 0xf2d6b3, roughness: 0.8 })
+    );
+    body.position.y = 0.75;
+    g.add(body);
+    const roof = new THREE.Mesh(
+      new THREE.ConeGeometry(1.7, 1.1, 4),
+      new THREE.MeshStandardMaterial({ color: 0xb33a2b, roughness: 0.75 })
+    );
+    roof.position.y = 2.05;
+    roof.rotation.y = Math.PI / 4;
+    g.add(roof);
+    const door = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.8, 0.08),
+      new THREE.MeshStandardMaterial({ color: 0x5b3a1e, roughness: 0.7 })
+    );
+    door.position.set(0, 0.4, 0.92);
+    g.add(door);
+    [[-0.55, 0.9], [0.55, 0.9]].forEach(function (p) {
+      const win = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.4, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x9ec9e8, emissive: 0x6aa8d8, emissiveIntensity: 0.25, roughness: 0.4 })
+      );
+      win.position.set(p[0], p[1], 0.91);
+      g.add(win);
+    });
+    return g;
+  }
+
+  function drawSevenSeg(ctx, digit, cx, cy, scale) {
+    const segs = {
+      a: [-18, -40, 36, 8],
+      b: [14, -30, 8, 28],
+      c: [14, 4, 8, 28],
+      d: [-18, 32, 36, 8],
+      e: [-22, 4, 8, 28],
+      f: [-22, -30, 8, 28],
+      g: [-18, -4, 36, 8],
+    };
+    const map = {
+      "0": "abcdef",
+      "1": "bc",
+      "2": "abged",
+      "3": "abcdg",
+      "4": "fgbc",
+      "5": "afgcd",
+      "6": "afgedc",
+      "7": "abc",
+      "8": "abcdefg",
+      "9": "abcdfg",
+    };
+    const on = map[String(digit)] || "";
+    ctx.fillStyle = "#111111";
+    for (let i = 0; i < on.length; i++) {
+      const s = segs[on.charAt(i)];
+      if (!s) continue;
+      ctx.fillRect(cx + s[0] * scale, cy + s[1] * scale, s[2] * scale, s[3] * scale);
+    }
+  }
+
+  function makeSpeedSignTexture() {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 320;
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, 256, 320);
+    // SPEED LIMIT plate
+    ctx.fillStyle = "#111111";
+    ctx.fillRect(12, 6, 232, 60);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(18, 12, 220, 48);
+    ctx.fillStyle = "#111111";
+    ctx.font = "bold 26px Arial, Helvetica, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("SPEED LIMIT", 128, 38);
+    // If fonts fail in some environments, keep a hard-drawn fallback line under the text
+    if (!ctx.measureText("SPEED LIMIT").width) {
+      ctx.fillRect(40, 34, 176, 8);
+    }
+    // circular speed badge
+    ctx.beginPath();
+    ctx.arc(128, 200, 100, 0, Math.PI * 2);
+    ctx.fillStyle = "#c41e3a";
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(128, 200, 82, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    drawSevenSeg(ctx, "6", 78, 200, 1.15);
+    drawSevenSeg(ctx, "5", 178, 200, 1.15);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.needsUpdate = true;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  function makeSpeedSign() {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 2.4, 6),
+      new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.55, roughness: 0.4 })
+    );
+    pole.position.y = 1.2;
+    g.add(pole);
+    // PlaneGeometry faces +Z by default — camera looks from +Z toward -Z, so no Y flip
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 2.1),
+      new THREE.MeshBasicMaterial({
+        map: makeSpeedSignTexture(),
+        transparent: true,
+        side: THREE.DoubleSide,
+        depthWrite: true,
+      })
+    );
+    face.position.set(0, 2.55, 0.04);
+    g.add(face);
+    const back = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.7, 2.1),
+      new THREE.MeshBasicMaterial({ color: 0xe8e8e8, side: THREE.DoubleSide })
+    );
+    back.position.set(0, 2.55, -0.02);
+    g.add(back);
+    return g;
+  }
+
+  function addRoadsideScenery(scene, finishAt) {
+    const houseColors = [0xf2d6b3, 0xe8c4a0, 0xdde6f0, 0xf5e6c8, 0xc9d6c2, 0xf0c9b0];
+    let step = 0;
+    for (let z = 1; z < finishAt + 14; z += 1.8) {
+      [ -1, 1 ].forEach(function (side, si) {
+        const tree = makeTree();
+        tree.position.set(side * (5.05 + ((z + si * 3) % 5) * 0.32), 0, -z - si * 0.4);
+        tree.scale.setScalar(0.85 + ((z + si) % 5) * 0.14);
+        scene.add(tree);
+        if ((step + si) % 2 === 0) {
+          const tree2 = makeTree();
+          tree2.position.set(side * (6.4 + (z % 4) * 0.35), 0, -z - 0.95);
+          tree2.scale.setScalar(0.6 + (si % 2) * 0.35);
+          scene.add(tree2);
+        }
+        if ((step + si) % 3 === 0) {
+          const tree3 = makeTree();
+          tree3.position.set(side * (7.6 + (step % 3) * 0.25), 0, -z - 0.2);
+          tree3.scale.setScalar(1.05 + (si * 0.15));
+          scene.add(tree3);
+        }
+      });
+      // Houses often, alternating sides, close enough to read
+      if (step % 2 === 0) {
+        const side = step % 4 === 0 ? -1 : 1;
+        const house = makeHouse(houseColors[step % houseColors.length]);
+        house.position.set(side * 6.55, 0, -z - 0.7);
+        house.rotation.y = side > 0 ? -0.55 : 0.55;
+        house.scale.setScalar(1.25);
+        scene.add(house);
+      }
+      step += 1;
+    }
+    // Speed Limit 65 — near start, then every ~10 units (face toward camera / +Z)
+    for (let z = 3; z < finishAt; z += 10) {
+      const side = Math.floor(z / 10) % 2 === 0 ? 1 : -1;
+      const sign = makeSpeedSign();
+      sign.position.set(side * 4.25, 0, -z);
+      sign.scale.setScalar(1.2);
+      scene.add(sign);
+    }
+  }
+
   function spawnRacePickups(scene, finishAt) {
     const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
     const pickups = [];
@@ -799,7 +995,7 @@
     const scene = new THREE.Scene();
     // Never use HDRI as race background — on iOS that alone looks like empty fog/ocean
     scene.background = new THREE.Color(0x87c4e8);
-    scene.fog = new THREE.Fog(0x87c4e8, 42, 110);
+    scene.fog = new THREE.Fog(0x87c4e8, 48, 130);
     const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
     addLights(scene);
     if (!simple) applyStudio(renderer, scene, false);
@@ -813,8 +1009,8 @@
     const trackLen = finishAt + 40;
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(80, trackLen + 40),
-      new THREE.MeshStandardMaterial({ color: 0x4d7a3e, roughness: 0.96 })
+      new THREE.PlaneGeometry(90, trackLen + 40),
+      new THREE.MeshStandardMaterial({ color: 0x3f9a4a, roughness: 0.92 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.z = -finishAt * 0.5;
@@ -872,6 +1068,7 @@
       }
     });
 
+    addRoadsideScenery(scene, finishAt);
     const pickups = spawnRacePickups(scene, finishAt);
 
     let player = buildCar(car);
@@ -879,8 +1076,8 @@
     let playerWheels = [];
     scene.add(player);
     const rivals = [
-      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.55, dist: 6, speed: 2.45, wheels: [] },
-      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 10, speed: 2.65, wheels: [] },
+      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.55, dist: 8, speed: 5.4, wheels: [] },
+      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: 5.8, wheels: [] },
     ];
     rivals.forEach(function (r) {
       r.mesh.position.set(r.x, 0, -r.dist);
@@ -932,12 +1129,12 @@
     let running = true;
     let gameTime = 0;
     const keys = { left: false, right: false };
-    // units per second — ~55s lap at base speed for finishAt 160
-    const BASE_SPEED = 2.9;
-    const BOOST_SPEED = 4.6;
-    const STEER = 4.2;
+    // units per second — ~16s lap at base for finishAt 160 (nitro ~11s); still under 2 min
+    const BASE_SPEED = 10.0;
+    const BOOST_SPEED = 15.0;
+    const STEER = 6.2;
     const LANE_MAX = 2.45;
-    const BOOST_SECS = 1.15;
+    const BOOST_SECS = 1.35;
     const SIM_DT = 1 / 30;
 
     function resize() {
