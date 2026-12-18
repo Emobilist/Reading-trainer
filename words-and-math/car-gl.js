@@ -898,10 +898,20 @@
     return facadeTexCache[v];
   }
 
+  // Gentle but readable S-curves along track distance s
+  function roadCenterX(s) {
+    return Math.sin(s * 0.042) * 5.2 + Math.sin(s * 0.019) * 2.4;
+  }
+  function roadYaw(s) {
+    const dxds = Math.cos(s * 0.042) * 5.2 * 0.042 + Math.cos(s * 0.019) * 2.4 * 0.019;
+    return Math.atan(dxds);
+  }
+
   function makeWaterfrontBlock(variant) {
     const g = new THREE.Group();
-    const w = 9.5 + (variant % 3) * 1.2;
-    const h = 5.8 + (variant % 4) * 0.7;
+    const w = 6.2 + (variant % 3) * 0.7;
+    const h = 5.4 + (variant % 4) * 0.65;
+    g.userData.halfW = w * 0.5;
     const face = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshStandardMaterial({
@@ -916,32 +926,39 @@
     face.receiveShadow = true;
     g.add(face);
     const depth = new THREE.Mesh(
-      new THREE.BoxGeometry(w * 0.95, h * 0.9, 2.2),
+      new THREE.BoxGeometry(w * 0.95, h * 0.9, 1.8),
       new THREE.MeshStandardMaterial({ color: 0x7a6555, roughness: 0.82, metalness: 0.06 })
     );
-    depth.position.set(0, h * 0.38, -1.1);
+    depth.position.set(0, h * 0.38, -0.9);
     depth.castShadow = true;
     g.add(depth);
     return g;
   }
 
   function addRoadsideScenery(scene, finishAt) {
-    // Continuous waterfront walls on both sides + sparse trees — no speed signs
+    // Keep a clear grass strip between rails (~±4.2) and town walls
+    const RAIL = 4.2;
+    const GRASS_STRIP = 4.2;
     let block = 0;
-    for (let z = 2; z < finishAt + 16; z += 8.5) {
+    for (let z = 2; z < finishAt + 16; z += 9) {
+      const cx = roadCenterX(z);
+      const yaw = roadYaw(z);
       [-1, 1].forEach(function (side, si) {
         const town = makeWaterfrontBlock(block + si);
-        town.position.set(side * 6.4, 0, -z - si * 2.2);
-        town.rotation.y = side > 0 ? -0.18 : 0.18;
+        // Facades face the street (±90°); width runs along the road, so only
+        // a thin face sits at this X — keep it past rail + grass strip.
+        const outward = RAIL + GRASS_STRIP + 0.35;
+        town.position.set(cx + side * outward, 0, -z - si * 1.5);
+        town.rotation.y = yaw + (side > 0 ? -Math.PI / 2 + 0.06 : Math.PI / 2 - 0.06);
         scene.add(town);
       });
       block += 1;
     }
-    // A few trees between curb and town walls
+    // A few trees on the grass strip (between rail and buildings)
     for (let z = 12; z < finishAt + 8; z += 28) {
       const side = Math.floor(z / 28) % 2 === 0 ? 1 : -1;
       const tree = makeTree();
-      tree.position.set(side * 4.55, 0, -z);
+      tree.position.set(roadCenterX(z) + side * (RAIL + 1.35), 0, -z);
       tree.scale.setScalar(1.15);
       scene.add(tree);
     }
@@ -956,7 +973,7 @@
     for (let z = 8; z < finishAt - 6; z += 7) {
       // Cycle lanes so kids can weave and catch most pickups
       const lane = (idx % 3) - 1;
-      const x = lane * 1.35;
+      const laneX = lane * 1.35;
       let mesh;
       if (idx % 5 === 4) {
         mesh = makePickupMesh("⚡", "nitro");
@@ -967,7 +984,9 @@
         mesh = makePickupMesh(String((ni % 9) + 1), "number");
         ni += 1;
       }
-      mesh.position.set(x, 1.15, -z);
+      mesh.userData.trackS = z;
+      mesh.userData.laneX = laneX;
+      mesh.position.set(roadCenterX(z) + laneX, 1.15, -z);
       scene.add(mesh);
       pickups.push(mesh);
       idx += 1;
@@ -1311,9 +1330,11 @@
     } catch (e) {}
     const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const trackLen = finishAt + 40;
+    const ROAD_W = 7.4;
+    const SEG = 3.5;
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(90, trackLen + 40),
+      new THREE.PlaneGeometry(110, trackLen + 40),
       new THREE.MeshStandardMaterial({ color: 0x5a8f5e, roughness: 0.88, metalness: 0.02 })
     );
     grass.rotation.x = -Math.PI / 2;
@@ -1321,62 +1342,84 @@
     grass.receiveShadow = true;
     scene.add(grass);
 
-    const road = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.4, trackLen + 40),
-      new THREE.MeshStandardMaterial({
-        map: asphaltTexture(),
-        color: 0xa8b0b8,
-        roughness: 0.14,
-        metalness: 0.55,
-        envMapIntensity: 1.15,
-      })
-    );
-    road.rotation.x = -Math.PI / 2;
-    road.position.set(0, 0.01, -finishAt * 0.5);
-    road.receiveShadow = true;
-    scene.add(road);
-
-    [-3.35, 3.35].forEach(function (x) {
-      const edge = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.12, trackLen + 40),
-        new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.55 })
-      );
-      edge.rotation.x = -Math.PI / 2;
-      edge.position.set(x, 0.025, -finishAt * 0.5);
-      scene.add(edge);
+    const roadMat = new THREE.MeshStandardMaterial({
+      map: asphaltTexture(),
+      color: 0xa8b0b8,
+      roughness: 0.14,
+      metalness: 0.55,
+      envMapIntensity: 1.15,
     });
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.55 });
+    const dashMat = new THREE.MeshStandardMaterial({ color: 0xf2d36b, roughness: 0.5 });
+    const railMat = new THREE.MeshStandardMaterial({ color: 0xb7c0c8, metalness: 0.75, roughness: 0.32 });
+    let road = null; // first segment for bloom/SSR select
 
-    for (let i = 0; i < Math.ceil(trackLen / 5); i++) {
-      const dash = new THREE.Mesh(
-        new THREE.PlaneGeometry(0.14, 2.1),
-        new THREE.MeshStandardMaterial({ color: 0xf2d36b, roughness: 0.5 })
-      );
+    function placeOnTrack(mesh, s, y, lateral) {
+      const cx = roadCenterX(s);
+      const yaw = roadYaw(s);
+      const lat = lateral || 0;
+      mesh.rotation.order = "YXZ";
+      mesh.rotation.y = yaw;
+      mesh.rotation.x = -Math.PI / 2;
+      // right = (cos(yaw), sin(yaw)) in XZ relative to forward (-Z rotated by yaw)
+      mesh.position.set(cx + Math.cos(yaw) * lat, y, -s + Math.sin(yaw) * lat);
+      scene.add(mesh);
+    }
+
+    for (let s = -6; s < finishAt + 24; s += SEG) {
+      const mid = s + SEG * 0.5;
+      const seg = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, SEG + 0.2), roadMat);
+      seg.receiveShadow = true;
+      placeOnTrack(seg, mid, 0.01, 0);
+      if (!road) road = seg;
+
+      [-3.35, 3.35].forEach(function (lat) {
+        const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, SEG + 0.2), edgeMat);
+        placeOnTrack(edge, mid, 0.025, lat);
+      });
+
+      [-4.15, 4.15].forEach(function (lat) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, SEG + 0.15), railMat);
+        const cx = roadCenterX(mid);
+        const yaw = roadYaw(mid);
+        rail.rotation.y = yaw;
+        rail.position.set(cx + Math.cos(yaw) * lat, 0.62, -mid + Math.sin(yaw) * lat);
+        rail.castShadow = true;
+        scene.add(rail);
+      });
+    }
+
+    for (let s = 0; s < finishAt + 10; s += 5.2) {
+      const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.1), dashMat);
+      const cx = roadCenterX(s);
+      const yaw = roadYaw(s);
+      dash.rotation.order = "YXZ";
+      dash.rotation.y = yaw;
       dash.rotation.x = -Math.PI / 2;
-      dash.position.set(0, 0.03, -i * 5.2);
+      dash.position.set(cx, 0.03, -s);
       scene.add(dash);
+    }
+
+    for (let s = 0; s < finishAt + 10; s += 5.5) {
+      const cx = roadCenterX(s);
+      const yaw = roadYaw(s);
+      [-4.15, 4.15].forEach(function (lat) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), railMat);
+        post.position.set(cx + Math.cos(yaw) * lat, 0.35, -s + Math.sin(yaw) * lat);
+        post.castShadow = true;
+        scene.add(post);
+      });
     }
 
     const finishLine = new THREE.Mesh(
       new THREE.PlaneGeometry(7.2, 1.2),
       new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 })
     );
+    finishLine.rotation.order = "YXZ";
+    finishLine.rotation.y = roadYaw(finishAt);
     finishLine.rotation.x = -Math.PI / 2;
-    finishLine.position.set(0, 0.04, -finishAt);
+    finishLine.position.set(roadCenterX(finishAt), 0.04, -finishAt);
     scene.add(finishLine);
-
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xb7c0c8, metalness: 0.75, roughness: 0.32 });
-    [-4.15, 4.15].forEach(function (x) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, trackLen + 20), railMat);
-      rail.position.set(x, 0.62, -finishAt * 0.5);
-      rail.castShadow = true;
-      scene.add(rail);
-      for (let i = 0; i < 36; i++) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), railMat);
-        post.position.set(x, 0.35, -i * 5.5);
-        post.castShadow = true;
-        scene.add(post);
-      }
-    });
 
     addRoadsideScenery(scene, finishAt);
     const pickups = spawnRacePickups(scene, finishAt);
@@ -1394,8 +1437,8 @@
       { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: raceSpeeds.base * 0.93, wheels: [] },
     ];
     rivals.forEach(function (r) {
-      r.mesh.position.set(r.x, 0, -r.dist);
-      r.mesh.rotation.y = r.mesh.userData.faceYaw || 0;
+      r.mesh.position.set(roadCenterX(r.dist) + r.x, 0, -r.dist);
+      r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
       r.mesh.visible = false;
       scene.add(r.mesh);
     });
@@ -1403,8 +1446,8 @@
     function mountPlayer(obj) {
       if (player && player.parent) scene.remove(player);
       player = obj;
-      player.rotation.y = player.userData.faceYaw || 0;
-      player.position.set(x, 0, -dist);
+      player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
+      player.position.set(roadCenterX(dist) + x, 0, -dist);
       playerWheels = collectWheels(player);
       addGlowLights(player);
       scene.add(player);
@@ -1556,11 +1599,16 @@
       if (boostBtn) boostBtn.textContent = nitroCharges > 0 ? "Nitro ×" + nitroCharges : "No nitro";
     }
 
+    function worldX(laneX, s) {
+      return roadCenterX(s) + laneX;
+    }
+
     function tryCollect() {
+      const px = worldX(x, dist);
       pickups.forEach(function (p) {
         if (p.userData.taken) return;
         const dz = Math.abs(-p.position.z - dist);
-        const dx = Math.abs(p.position.x - x);
+        const dx = Math.abs(p.position.x - px);
         if (dz < 1.6 && dx < 1.45) {
           p.userData.taken = true;
           p.visible = false;
@@ -1598,24 +1646,28 @@
       tryCollect();
 
       const face = player.userData.faceYaw || 0;
+      const yaw = roadYaw(dist);
       const steerYaw = -steer * 0.14;
       const roll = -steer * 0.045;
-      player.position.set(x, 0, -dist);
-      player.rotation.set(0, face + steerYaw, roll);
+      player.position.set(worldX(x, dist), 0, -dist);
+      player.rotation.set(0, face + yaw + steerYaw, roll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(spd * dt * 4.5); });
 
       rivals.forEach(function (r, i) {
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        r.mesh.position.set(r.x, 0, -r.dist);
-        r.mesh.rotation.y = r.mesh.userData.faceYaw || 0;
+        r.mesh.position.set(worldX(r.x, r.dist), 0, -r.dist);
+        r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
       const now = performance.now();
       pickups.forEach(function (p) {
         if (p.userData.taken) return;
+        const s = p.userData.trackS != null ? p.userData.trackS : -p.position.z;
+        const lx = p.userData.laneX != null ? p.userData.laneX : 0;
+        p.position.x = worldX(lx, s);
         p.position.y = 1.15 + Math.sin(now * 0.004 + p.position.z) * 0.14;
         const pulse = 1.25 + Math.sin(now * 0.006 + p.position.z) * 0.12;
         p.scale.set(pulse, pulse, 1);
@@ -1661,8 +1713,11 @@
     function renderFrame() {
       if (!running) return;
       catchUp();
-      camera.position.set(x * 0.28, 2.35, -dist + 7.2);
-      camera.lookAt(x, 0.55, -dist - 5);
+      // Sit slightly outside the lane and look farther ahead so S-curves read
+      const camBack = Math.max(0, dist - 5.5);
+      const lookS = dist + 14;
+      camera.position.set(worldX(x * 0.15, camBack), 2.55, -dist + 7.6);
+      camera.lookAt(worldX(x * 0.35, lookS), 0.45, -lookS);
       // Slow cloud drift in camera space (keeps sky lively without world fog washout)
       if (skyFx && skyFx.clouds) {
         const t = performance.now() * 0.00015;
@@ -1880,6 +1935,8 @@
     screenAngle: screenAngle,
     rawTiltDegrees: rawTiltDegrees,
     steerFromDelta: steerFromDelta,
+    roadCenterX: roadCenterX,
+    roadYaw: roadYaw,
     thumb: thumb,
     paintThumbs: paintThumbs,
   };
