@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>critical-playtest boot</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #0b1220; color: #e2e8f0; font-family: system-ui, sans-serif; }
+      #wrap { display: flex; flex-direction: column; height: 100%; }
+      canvas { flex: 1; width: 100%; background: #8ec8ea; }
+      #hud { padding: 10px 14px; font-weight: 700; white-space: pre-wrap; font-size: 13px; line-height: 1.35; }
+      .race-controls { display: flex; gap: 8px; padding: 10px; justify-content: center; }
+      button { font: inherit; padding: 12px 18px; border-radius: 12px; border: 0; font-weight: 800; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap">
+      <div id="hud">critical-playtest boot</div>
+      <canvas id="raceCanvas"></canvas>
+      <div class="race-controls">
+        <button id="raceLeftBtn" type="button">◀</button>
+        <button id="raceBoostBtn" type="button">Nitro</button>
+        <button id="raceRightBtn" type="button">▶</button>
+      </div>
+      <div id="raceClock" hidden>0</div>
+      <div id="raceNitroHud" hidden></div>
+      <div id="raceLootHud" hidden></div>
+    </div>
+    <script src="vendor/three.min.js"></script>
+    <script src="vendor/GLTFLoader.js"></script>
+    <script src="vendor/DRACOLoader.js"></script>
+    <script src="vendor/RGBELoader.js"></script>
+    <script src="vendor/postprocessing/Pass.js"></script>
+    <script src="vendor/postprocessing/CopyShader.js"></script>
+    <script src="vendor/postprocessing/LuminosityHighPassShader.js"></script>
+    <script src="vendor/postprocessing/ShaderPass.js"></script>
+    <script src="vendor/postprocessing/RenderPass.js"></script>
+    <script src="vendor/postprocessing/MaskPass.js"></script>
+    <script src="vendor/postprocessing/EffectComposer.js"></script>
+    <script src="vendor/postprocessing/UnrealBloomPass.js"></script>
+    <script src="vendor/postprocessing/SSRShader.js"></script>
+    <script src="vendor/postprocessing/SSRPass.js"></script>
+    <script src="car-gl.js"></script>
+    <script>
+      /**
+       * Critical playtest agent — auto-drives, samples orientation / road metrics,
+       * and issues PASS only when cars face the road and curves stay continuous.
+       */
+      const hud = document.getElementById("hud");
+      const canvas = document.getElementById("raceCanvas");
+      const car = { id: "critic", body: "#c81e1e", accent: "#fff", style: "coupe", index: 1 };
+      window.__RACE_SHORT__ = true;
+      document.title = "critical-playtest running";
+      hud.textContent = "critical-playtest running…";
+
+      function normAngle(a) {
+        let x = ((a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+        return x;
+      }
+
+      const samples = [];
+      let maxYawErr = 0;
+      let rivalYawErr = 0;
+      let frameN = 0;
+      let handle = null;
+
+      handle = WMCarGL.startRace(canvas, car, function (result) {
+        clearInterval(drive);
+        clearInterval(probe);
+        const verdict = grade();
+        window.__CRITIC__ = verdict;
+        document.title = (verdict.pass ? "critical-playtest PASS" : "critical-playtest FAIL") +
+          " yaw=" + verdict.maxYawErrDeg.toFixed(1) +
+          " rival=" + verdict.rivalYawErrDeg.toFixed(1) +
+          " place=" + (result && result.place);
+        hud.textContent = JSON.stringify(verdict, null, 2);
+      });
+      window.__raceHandle = handle;
+
+      function grade() {
+        const dbg = handle && handle.getDebug ? handle.getDebug() : {};
+        const issues = [];
+        const maxYawErrDeg = maxYawErr * (180 / Math.PI);
+        const rivalYawErrDeg = rivalYawErr * (180 / Math.PI);
+        if (maxYawErrDeg > 25) issues.push("Player car yaw off road by " + maxYawErrDeg.toFixed(1) + "° (sideways?)");
+        if (rivalYawErrDeg > 30) issues.push("Rival car yaw off road by " + rivalYawErrDeg.toFixed(1) + "°");
+        if (samples.length < 4) issues.push("Too few orientation samples (" + samples.length + ")");
+        let maxJump = 0;
+        for (let i = 1; i < samples.length; i++) {
+          const jump = Math.abs(normAngle(samples[i].roadYaw - samples[i - 1].roadYaw));
+          if (jump > maxJump) maxJump = jump;
+        }
+        const maxJumpDeg = maxJump * (180 / Math.PI);
+        if (maxJumpDeg > 18) issues.push("Road yaw jumps " + maxJumpDeg.toFixed(1) + "° between samples (corner/break)");
+        const pass = issues.length === 0;
+        return {
+          pass: pass,
+          verdict: pass ? "PASS — cars aligned, curves smooth" : "FAIL — " + issues.join("; "),
+          issues: issues,
+          maxYawErrDeg: maxYawErrDeg,
+          rivalYawErrDeg: rivalYawErrDeg,
+          maxRoadYawJumpDeg: maxJumpDeg,
+          samples: samples.length,
+          finishAt: dbg.finishAt,
+          faceYaw: dbg.faceYaw,
+          frames: frameN,
+        };
+      }
+
+      let dir = -1;
+      let ticks = 0;
+      const drive = setInterval(function () {
+        if (!handle || handle.isFinished()) {
+          clearInterval(drive);
+          return;
+        }
+        ticks += 1;
+        if (ticks % 40 === 0) dir *= -1;
+        handle.setSteer(dir);
+        if (ticks === 30 || ticks === 90) handle.pulseBoost();
+      }, 50);
+
+      document.getElementById("raceLeftBtn").onpointerdown = function () { handle && handle.setSteer(-1); };
+      document.getElementById("raceRightBtn").onpointerdown = function () { handle && handle.setSteer(1); };
+      document.getElementById("raceBoostBtn").onpointerdown = function () { handle && handle.pulseBoost(); };
+
+      const probe = setInterval(function () {
+        if (!handle || handle.isFinished()) return;
+        frameN += 1;
+        const dbg = handle.getDebug();
+        if (!dbg) return;
+        const expected = (dbg.faceYaw || 0) + (dbg.roadYaw || 0);
+        const err = Math.abs(normAngle((dbg.playerYaw || 0) - expected));
+        const adj = Math.max(0, err - 0.18);
+        if (adj > maxYawErr) maxYawErr = adj;
+        (dbg.rivalYaws || []).forEach(function (r) {
+          const exp = (r.face || 0) + (r.road || 0);
+          const re = Math.max(0, Math.abs(normAngle((r.yaw || 0) - exp)) - 0.05);
+          if (re > rivalYawErr) rivalYawErr = re;
+        });
+        samples.push({
+          dist: dbg.dist,
+          roadYaw: dbg.roadYaw,
+          playerYaw: dbg.playerYaw,
+          faceYaw: dbg.faceYaw,
+          err: adj,
+        });
+        if (frameN % 5 === 0) {
+          const snap = grade();
+          hud.textContent =
+            "critical probing…\n" +
+            "dist=" + (dbg.dist || 0).toFixed(1) +
+            " yawErr°=" + (maxYawErr * 180 / Math.PI).toFixed(1) +
+            " rival°=" + (rivalYawErr * 180 / Math.PI).toFixed(1) +
+            " jump°=" + snap.maxRoadYawJumpDeg.toFixed(1) +
+            "\n" + (snap.issues[0] || "looking good…");
+        }
+      }, 120);
+
+      // Safety timeout
+      setTimeout(function () {
+        if (window.__CRITIC__) return;
+        const verdict = grade();
+        verdict.timedOut = true;
+        window.__CRITIC__ = verdict;
+        document.title = (verdict.pass ? "critical-playtest PASS" : "critical-playtest FAIL") + " (timeout)";
+        hud.textContent = JSON.stringify(verdict, null, 2);
+      }, 45000);
+    </script>
+  </body>
+</html>
