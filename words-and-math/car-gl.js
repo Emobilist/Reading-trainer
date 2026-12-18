@@ -1227,9 +1227,13 @@
     player.userData.faceYaw = player.userData.faceYaw || 0;
     let playerWheels = [];
     scene.add(player);
+    const raceSpeeds =
+      typeof window !== "undefined" && window.WMCars && window.WMCars.carRaceSpeeds
+        ? window.WMCars.carRaceSpeeds(car)
+        : { base: 10, boost: 15, vmax: 120, tier: 1 };
     const rivals = [
-      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.55, dist: 8, speed: 5.4, wheels: [] },
-      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: 5.8, wheels: [] },
+      { mesh: buildCar({ body: "#f97316", accent: "#fff7ed", cabin: "#431407", style: "racer" }), x: -1.55, dist: 8, speed: raceSpeeds.base * 0.86, wheels: [] },
+      { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: raceSpeeds.base * 0.93, wheels: [] },
     ];
     rivals.forEach(function (r) {
       r.mesh.position.set(r.x, 0, -r.dist);
@@ -1283,9 +1287,9 @@
     const keys = { left: false, right: false };
     let gyroSteer = 0; // -1 .. 1 from iPad / iPhone tilt
     let gyroActive = false;
-    // units per second — ~16s lap at base for finishAt 160 (nitro ~11s); still under 2 min
-    const BASE_SPEED = 10.0;
-    const BOOST_SPEED = 15.0;
+    // Per-car speeds: newer unlocks (higher tier) are faster — race stays under 2 min
+    const BASE_SPEED = raceSpeeds.base;
+    const BOOST_SPEED = raceSpeeds.boost;
     const STEER = 6.2;
     const LANE_MAX = 2.45;
     const BOOST_SECS = 1.35;
@@ -1531,6 +1535,10 @@
           simple: simple,
           gyroActive: gyroActive,
           gyroSteer: gyroSteer,
+          baseSpeed: BASE_SPEED,
+          boostSpeed: BOOST_SPEED,
+          vmax: raceSpeeds.vmax,
+          tier: raceSpeeds.tier,
           size: canvasSize(renderer),
         };
       },

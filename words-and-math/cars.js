@@ -35,13 +35,36 @@
     return h >>> 0;
   }
 
+  // Later levels unlock newer cars — each tier is faster than the last
+  function carTier(car) {
+    const n = Number(car && car.index);
+    return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
+  }
+
+  function carVmax(car) {
+    // Kid-friendly km/h style: first car 120, then +3 per unlock
+    return 120 + (carTier(car) - 1) * 3;
+  }
+
+  function carRaceSpeeds(car) {
+    const tier = carTier(car);
+    // Base ~9.2 → ~16.1 across 100 cars; nitro scales with it (still under 2 min)
+    const mul = 0.92 + (tier - 1) * 0.007;
+    return {
+      tier: tier,
+      vmax: carVmax(car),
+      base: 10 * mul,
+      boost: 15 * mul,
+    };
+  }
+
   function carForLevel(mode, level, index) {
     const h = hash(mode + ":" + level.id + ":" + index);
     const paint = PAINTS[h % PAINTS.length];
     const style = STYLES[h % STYLES.length];
     const base = NAMES[h % NAMES.length];
     const tag = mode === "math" ? "M" : "L";
-    return {
+    const car = {
       id: mode + "-" + level.id,
       levelId: level.id,
       mode: mode,
@@ -52,6 +75,8 @@
       cabin: paint.cabin,
       style: style,
     };
+    car.vmax = carVmax(car);
+    return car;
   }
 
   function carById(id, mathLevels, letterLevels) {
@@ -81,6 +106,7 @@
     if (look && look.accent) out.accent = look.accent;
     if (look && look.cabin) out.cabin = look.cabin;
     out.sticker = look && look.sticker ? look.sticker : "";
+    out.vmax = carVmax(out);
     return out;
   }
 
@@ -389,10 +415,12 @@
     }
     resize();
 
-    const player = { x: 0, speed: 0.55, dist: 0, boost: 0 };
+    const speeds = carRaceSpeeds(car);
+    const playerBase = 0.48 + (speeds.tier - 1) * 0.004;
+    const player = { x: 0, speed: playerBase, dist: 0, boost: 0 };
     const rivals = [
-      { x: -0.45, speed: 0.48, dist: 0, color: "#f97316" },
-      { x: 0.45, speed: 0.52, dist: 0, color: "#38bdf8" },
+      { x: -0.45, speed: playerBase * 0.88, dist: 0, color: "#f97316" },
+      { x: 0.45, speed: playerBase * 0.94, dist: 0, color: "#38bdf8" },
     ];
     let steer = 0;
     const keys = { left: false, right: false, boost: false };
@@ -567,7 +595,7 @@
         player.x = Math.max(-0.85, Math.min(0.85, player.x + steer * 0.035));
         const boost = keys.boost || player.boost > 0 ? 0.22 : 0;
         if (player.boost > 0) player.boost -= 1;
-        player.speed = 0.55 + boost + Math.abs(player.x) * -0.04;
+        player.speed = playerBase + boost + Math.abs(player.x) * -0.04;
         player.dist += player.speed * 0.09;
         rivals.forEach(function (r, i) {
           r.dist += r.speed * (0.085 + Math.sin(player.dist + i) * 0.01);
@@ -627,6 +655,8 @@
     carForLevel: carForLevel,
     carById: carById,
     carMarkup: carMarkup,
+    carVmax: carVmax,
+    carRaceSpeeds: carRaceSpeeds,
     createViewer: createViewer,
     startRace: startRace,
     paintThumbs: function (container) {
