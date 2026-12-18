@@ -854,7 +854,7 @@
   }
 
   function makeWaterfrontFacadeTexture(variant) {
-    // Dense European waterfront town — terracotta / stone / shutter detail
+    // Full-bleed townhouse facade only (no sky/water — those broke 3D box mapping)
     const c = document.createElement("canvas");
     c.width = 640;
     c.height = 480;
@@ -867,90 +867,61 @@
       ["#c89058", "#a87040", "#e0b080", "#604028", "#406080"],
     ];
     const pal = palettes[variant % palettes.length];
-    // Soft sky wash at top (blends under clouds)
-    const sky = ctx.createLinearGradient(0, 0, 0, 200);
-    sky.addColorStop(0, "#8ec4e0");
-    sky.addColorStop(1, "#c8dde8");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 640, 200);
-    // Canal water at bottom
-    const water = ctx.createLinearGradient(0, 380, 0, 480);
-    water.addColorStop(0, "#2a5a6e");
-    water.addColorStop(0.5, "#1e4860");
-    water.addColorStop(1, "#163848");
-    ctx.fillStyle = water;
-    ctx.fillRect(0, 380, 640, 100);
-    // Specular ripples
-    for (let i = 0; i < 18; i++) {
-      ctx.fillStyle = "rgba(180,220,240," + (0.08 + (i % 3) * 0.04) + ")";
-      ctx.fillRect(10 + i * 35, 400 + (i % 4) * 12, 28, 3);
+    const wall = ctx.createLinearGradient(0, 0, 640, 0);
+    wall.addColorStop(0, pal[1]);
+    wall.addColorStop(0.5, pal[0]);
+    wall.addColorStop(1, pal[1]);
+    ctx.fillStyle = wall;
+    ctx.fillRect(0, 0, 640, 480);
+    // Cornice
+    ctx.fillStyle = pal[3];
+    ctx.fillRect(0, 0, 640, 28);
+    ctx.fillStyle = pal[2];
+    ctx.fillRect(8, 10, 624, 8);
+    // Plaster noise
+    for (let i = 0; i < 2200; i++) {
+      const n = 180 + Math.floor(Math.random() * 50);
+      ctx.fillStyle = "rgba(" + n + "," + (n - 20) + "," + (n - 40) + ",0.08)";
+      ctx.fillRect(Math.random() * 640, 28 + Math.random() * 452, 2, 2);
     }
-    // Quay
-    ctx.fillStyle = "#8a8274";
-    ctx.fillRect(0, 368, 640, 14);
-    ctx.fillStyle = "#6a6458";
-    ctx.fillRect(0, 378, 640, 4);
-    // Building columns packed tight
-    const cols = 5 + (variant % 2);
-    const colW = 640 / cols;
-    for (let i = 0; i < cols; i++) {
-      const x = i * colW;
-      const h = 200 + ((i * 41 + variant * 23) % 110);
-      const y = 368 - h;
-      // Wall with vertical shading
-      const wall = ctx.createLinearGradient(x, 0, x + colW, 0);
-      wall.addColorStop(0, pal[1]);
-      wall.addColorStop(0.45, pal[0]);
-      wall.addColorStop(1, pal[1]);
-      ctx.fillStyle = wall;
-      ctx.fillRect(x + 2, y, colW - 4, h);
-      // Roof cornice
-      ctx.fillStyle = pal[3];
-      ctx.fillRect(x, y - 16, colW, 18);
-      ctx.fillStyle = pal[2];
-      ctx.fillRect(x + 4, y - 10, colW - 8, 6);
-      // Windows + shutters
-      const rows = Math.max(3, Math.floor(h / 40));
-      for (let r = 0; r < rows; r++) {
-        for (let w = 0; w < 3; w++) {
-          const wx = x + 12 + w * ((colW - 24) / 3);
-          const wy = y + 22 + r * (h / (rows + 0.5));
-          if (wy + 24 > 360) continue;
-          // Shutters
-          ctx.fillStyle = pal[4];
-          ctx.fillRect(wx - 4, wy, 8, 26);
-          ctx.fillRect(wx + 22, wy, 8, 26);
-          const lit = ((i + r + w + variant) % 4) !== 0;
-          ctx.fillStyle = lit ? "#dceaf8" : "#2a3848";
-          ctx.fillRect(wx + 5, wy + 2, 16, 22);
-          if (lit) {
-            ctx.fillStyle = "rgba(255,230,160,0.35)";
-            ctx.fillRect(wx + 5, wy + 2, 16, 22);
-          }
-          // Sill
-          ctx.fillStyle = "rgba(0,0,0,0.25)";
-          ctx.fillRect(wx + 3, wy + 24, 20, 3);
+    const rows = 5;
+    const cols = 4;
+    for (let r = 0; r < rows; r++) {
+      for (let col = 0; col < cols; col++) {
+        const wx = 48 + col * 145;
+        const wy = 55 + r * 78;
+        ctx.fillStyle = pal[4];
+        ctx.fillRect(wx - 8, wy, 10, 52);
+        ctx.fillRect(wx + 48, wy, 10, 52);
+        const lit = ((r + col + variant) % 4) !== 0;
+        ctx.fillStyle = lit ? "#dceaf8" : "#2a3848";
+        ctx.fillRect(wx + 4, wy + 4, 42, 44);
+        if (lit) {
+          ctx.fillStyle = "rgba(255,230,160,0.28)";
+          ctx.fillRect(wx + 4, wy + 4, 42, 44);
         }
+        ctx.fillStyle = "rgba(0,0,0,0.22)";
+        ctx.fillRect(wx - 4, wy + 50, 66, 4);
       }
-      // Arched door
-      ctx.fillStyle = "#2a1c12";
-      ctx.beginPath();
-      ctx.moveTo(x + colW * 0.32, 368);
-      ctx.lineTo(x + colW * 0.32, 330);
-      ctx.quadraticCurveTo(x + colW * 0.5, 312, x + colW * 0.68, 330);
-      ctx.lineTo(x + colW * 0.68, 368);
-      ctx.fill();
     }
-    // Warm sun wash from the right
+    // Door
+    ctx.fillStyle = "#2a1c12";
+    ctx.beginPath();
+    ctx.moveTo(280, 480);
+    ctx.lineTo(280, 400);
+    ctx.quadraticCurveTo(320, 372, 360, 400);
+    ctx.lineTo(360, 480);
+    ctx.fill();
     const wash = ctx.createLinearGradient(0, 0, 640, 0);
     wash.addColorStop(0, "rgba(255,210,140,0)");
-    wash.addColorStop(1, "rgba(255,200,120,0.18)");
+    wash.addColorStop(1, "rgba(255,200,120,0.16)");
     ctx.fillStyle = wash;
-    ctx.fillRect(0, 120, 640, 260);
+    ctx.fillRect(0, 0, 640, 480);
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
-    tex.minFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
     return tex;
   }
 
@@ -1222,22 +1193,29 @@
   }
 
   function makeSideFacadeMap(photoMap, variant) {
-    // Darker / shifted crop so sides don't look like bare beige boxes
-    const src = photoMap && photoMap.image ? photoMap.image : null;
+    // Painted plaster / shutter side — avoid stretched photo crops
     const c = document.createElement("canvas");
     c.width = 512;
     c.height = 512;
     const ctx = c.getContext("2d");
-    if (src) {
-      ctx.drawImage(src, 40, 0, Math.max(1, src.width - 80), src.height, 0, 0, 512, 512);
-      ctx.globalCompositeOperation = "multiply";
-      ctx.fillStyle = "rgba(90, 70, 55, 0.55)";
-      ctx.fillRect(0, 0, 512, 512);
-      ctx.globalCompositeOperation = "source-over";
-    } else {
-      ctx.fillStyle = ["#8a7060", "#9a8070", "#7a6050", "#6a5848", "#8a6850"][variant % 5];
-      ctx.fillRect(0, 0, 512, 512);
+    const walls = ["#c9b39a", "#b89a82", "#d2c0a8", "#a89078", "#c4a888"];
+    const shutters = ["#4a6a88", "#5a7a68", "#6a5848", "#3a5a78", "#705848"];
+    ctx.fillStyle = walls[variant % walls.length];
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 36; y < 480; y += 96) {
+      for (let x = 48; x < 480; x += 140) {
+        ctx.fillStyle = shutters[variant % shutters.length];
+        ctx.fillRect(x - 10, y, 10, 54);
+        ctx.fillRect(x + 42, y, 10, 54);
+        ctx.fillStyle = ((x + y + variant) % 3 === 0) ? "#2a3848" : "#dceaf8";
+        ctx.fillRect(x, y + 4, 42, 46);
+        ctx.fillStyle = "rgba(0,0,0,0.2)";
+        ctx.fillRect(x - 4, y + 50, 54, 4);
+      }
     }
+    ctx.fillStyle = "rgba(255,220,170,0.12)";
+    ctx.fillRect(0, 0, 512, 512);
+    void photoMap;
     const tex = new THREE.CanvasTexture(c);
     tex.needsUpdate = true;
     tex.encoding = THREE.sRGBEncoding;
@@ -1269,18 +1247,24 @@
     const d = 3.4 + (variant % 2) * 0.6;
     g.userData.halfW = w * 0.5;
     const frontMap = photoMap || facadeTexture(variant);
-    const sideMap = makeSideFacadeMap(frontMap, variant);
-    const frontMat = new THREE.MeshLambertMaterial({
+    const sideMap = makeSideFacadeMap(null, variant); // solid procedural sides (no stretched HDR crop)
+    const frontMat = new THREE.MeshStandardMaterial({
       map: frontMap,
       color: 0xffffff,
+      roughness: 0.78,
+      metalness: 0.05,
     });
-    const sideMat = new THREE.MeshLambertMaterial({
+    const sideMat = new THREE.MeshStandardMaterial({
       map: sideMap,
-      color: 0xddd0c4,
+      color: 0xffffff,
+      roughness: 0.82,
+      metalness: 0.04,
     });
-    const roofMat = new THREE.MeshLambertMaterial({
+    const roofMat = new THREE.MeshStandardMaterial({
       map: makeRoofMap(variant),
       color: 0xffffff,
+      roughness: 0.9,
+      metalness: 0.02,
     });
     // Box materials: +x, -x, +y, -y, +z, -z  (street face is +z)
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
@@ -1591,11 +1575,11 @@
     rig.add(sun);
     // Fewer, larger clouds so each cumulus silhouette stays readable
     const cloudSlots = [
-      [-6.8, 5.4, -18, 0, 9.2, 3.1],
-      [4.6, 5.0, -16, 1, 7.6, 2.6],
-      [-1.2, 6.2, -24, 2, 10.5, 3.4],
-      [7.0, 5.5, -28, 0, 8.2, 2.7],
-      [-8.4, 4.8, -32, 1, 7.0, 2.4],
+      [-7.2, 7.8, -22, 0, 9.2, 3.1],
+      [5.0, 7.2, -20, 1, 7.6, 2.6],
+      [-1.4, 8.6, -28, 2, 10.5, 3.4],
+      [7.4, 7.6, -34, 0, 8.2, 2.7],
+      [-8.8, 7.0, -38, 1, 7.0, 2.4],
     ];
     const drifting = [];
     cloudSlots.forEach(function (s) {
@@ -1610,11 +1594,18 @@
   }
 
   function addWorldClouds(scene, finishAt) {
-    // Distant sky clouds along the track for depth while driving
-    for (let z = 24; z < finishAt + 40; z += 42) {
-      const side = (Math.floor(z / 42) % 2 === 0) ? -1 : 1;
-      const cloud = makeCloud(Math.floor(z / 11) % 3, 22 + (z % 5), 6.2 + (z % 2) * 0.6);
-      cloud.position.set(side * (26 + (z % 8)), 20 + (z % 6), -z);
+    // Distant sky clouds along the circuit (follow spline, stay high above buildings)
+    for (let s = 24; s < finishAt + 40; s += 38) {
+      const side = (Math.floor(s / 38) % 2 === 0) ? -1 : 1;
+      const sm = roadSample(s);
+      const r = roadRight(s);
+      const cloud = makeCloud(Math.floor(s / 11) % 3, 24 + (s % 5), 7.0 + (s % 2) * 0.7);
+      const out = 34 + (s % 9);
+      cloud.position.set(
+        sm.x + side * r.x * out,
+        sm.y + 42 + (s % 7),
+        sm.z + side * r.z * out
+      );
       scene.add(cloud);
     }
   }
@@ -1735,9 +1726,10 @@
     } catch (e) {}
     const settings = loadRaceSettings();
     const quality = resolveQuality(settings.quality);
-    const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const ROAD_W = 7.6;
+    // Build the circuit BEFORE scenery/sky so roadSample positions are valid
     makeTrackCurve(finishAt);
+    const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const dens = quality === "ultra" ? 0.28 : quality === "high" ? 0.36 : quality === "medium" ? 0.5 : 0.75;
     const roadSegs = Math.max(220, Math.floor((finishAt + 64) / dens));
 
@@ -1767,17 +1759,30 @@
 
     const roadMat = new THREE.MeshStandardMaterial({
       map: asphaltTexture(),
-      color: 0x3a424c,
-      roughness: 0.82,
-      metalness: 0.08,
-      emissive: 0x0c1016,
-      emissiveIntensity: 0.12,
+      color: 0xffffff,
+      roughness: 0.88,
+      metalness: 0.04,
       side: THREE.DoubleSide,
     });
+    const edgeMat = new THREE.MeshStandardMaterial({
+      color: 0xf4f0e6,
+      roughness: 0.7,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+    });
+    const dashMat = new THREE.MeshStandardMaterial({
+      map: dashTexture(),
+      color: 0xffffff,
+      transparent: true,
+      roughness: 0.65,
+      metalness: 0.05,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
     const railMat = new THREE.MeshStandardMaterial({
-      color: 0x4a5560,
-      metalness: 0.55,
-      roughness: 0.4,
+      color: 0x5a6570,
+      metalness: 0.62,
+      roughness: 0.38,
       side: THREE.DoubleSide,
     });
 
@@ -1788,7 +1793,18 @@
     road.receiveShadow = true;
     scene.add(road);
 
-    // Edge + center markings are baked into asphalt UVs — rails only beside the road
+    // Explicit edge + dashed center ribbons that follow the same samples
+    [-3.55, 3.55].forEach(function (lat) {
+      scene.add(new THREE.Mesh(
+        makeRibbonGeometry(null, 0.16, roadSegs, { yLift: 0.055, bankScale: 0.5, lateral: lat }),
+        edgeMat
+      ));
+    });
+    scene.add(new THREE.Mesh(
+      makeRibbonGeometry(null, 0.2, roadSegs, { yLift: 0.058, uvScale: 0.55, bankScale: 0.4 }),
+      dashMat
+    ));
+
     [-4.25, 4.25].forEach(function (lat) {
       [0.36, 0.7].forEach(function (railLift) {
         const rail = new THREE.Mesh(
@@ -1830,25 +1846,8 @@
       };
     }
 
-    // Procedural facades first; swap to Venice HDR photo maps when bake finishes
+    // Procedural waterfront facades only — HDR crop bake looked stretched/muddy on mobile
     addRoadsideScenery(scene, finishAt, null);
-    loadHdr().then(function (tex) {
-      return bakePhotoFacades(renderer, tex, 8).then(function (maps) {
-        if (!maps || !maps.length) return;
-        let fi = 0;
-        scene.traverse(function (obj) {
-          if (!obj.isMesh || !obj.userData.facade || !obj.material) return;
-          const map = maps[fi % maps.length];
-          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-          mats.forEach(function (mat, mi) {
-            if (Array.isArray(obj.material) && mi === 2) return;
-            mat.map = map;
-            mat.needsUpdate = true;
-          });
-          fi += 1;
-        });
-      });
-    }).catch(function () {});
     const pickups = spawnRacePickups(scene, finishAt);
 
     // GLB cars only — no procedural placeholders in the race
@@ -2180,13 +2179,15 @@
     function catchUp() {
       if (!running || finished) return;
       const wall = (performance.now() - startedAt) / 1000;
-      // Keep game time aligned to wall clock so throttled timers still finish on time
+      // Align to wall clock, but never jump more than ~250ms/frame so short
+      // tracks and playtests still sample curves instead of teleporting to finish.
       let guard = 0;
-      while (gameTime + SIM_DT <= wall && !finished && guard < 120) {
+      while (gameTime + SIM_DT <= wall && !finished && guard < 8) {
         step(SIM_DT);
         gameTime += SIM_DT;
         guard += 1;
       }
+      if (gameTime + 0.75 < wall) gameTime = wall - 0.75;
     }
 
     function renderFrame() {
@@ -2201,16 +2202,18 @@
       const camP = trackPos(camXLag * 0.25, camBack);
       const lookP = trackPos(camXLag * 0.5, lookS);
       const camSm = roadSample(camBack);
-      const upLift = 2.4 + bodyPitch * 2.2 + (speed / BOOST_SPEED) * 0.25;
-      const fovTarget = 52 + (speed / BOOST_SPEED) * 10 + (boostLeft > 0 ? 4 : 0);
+      const upLift = 2.85 + bodyPitch * 2.2 + (speed / BOOST_SPEED) * 0.3;
+      const fovTarget = 54 + (speed / BOOST_SPEED) * 9 + (boostLeft > 0 ? 4 : 0);
       camera.fov += (fovTarget - camera.fov) * 0.08;
       camera.updateProjectionMatrix();
+      // Sit slightly behind along the tangent so the chase never clips into the car
+      const backAlong = 1.15 + camDistLag * 0.08;
       camera.position.set(
-        camP.x - Math.sin(camSm.yaw) * 0.35,
+        camP.x - Math.sin(camSm.yaw) * backAlong,
         camP.y + upLift,
-        camP.z + Math.cos(camSm.yaw) * 0.35
+        camP.z + Math.cos(camSm.yaw) * backAlong
       );
-      camera.lookAt(lookP.x, lookP.y + 0.6, lookP.z);
+      camera.lookAt(lookP.x, lookP.y + 0.75, lookP.z);
       // Keep key light / shadows glued near the player on the winding circuit
       if (scene.userData.keyLight && player) {
         const kl = scene.userData.keyLight;
