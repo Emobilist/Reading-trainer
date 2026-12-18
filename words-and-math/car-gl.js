@@ -1871,16 +1871,25 @@
       }
     });
 
-    const fin = roadSample(finishAt);
-    const finishLine = new THREE.Mesh(
-      new THREE.PlaneGeometry(7.4, 1.3),
-      new THREE.MeshLambertMaterial({ color: 0xffffff })
-    );
-    finishLine.rotation.order = "YXZ";
-    finishLine.rotation.y = fin.yaw;
-    finishLine.rotation.x = -Math.PI / 2 + fin.bank * 0.25;
-    finishLine.position.set(fin.x, fin.y + 0.07, fin.z);
-    scene.add(finishLine);
+    // Finish stripe: width along roadRight, depth along forward — full road width, flat on asphalt
+    (function placeFinishLine() {
+      const sm = roadSample(finishAt);
+      const r = roadRight(finishAt);
+      const right = new THREE.Vector3(r.x, 0, r.z).normalize();
+      const forward = new THREE.Vector3(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw)).normalize();
+      const up = new THREE.Vector3(0, 1, 0);
+      // Mild bank so the stripe matches the ribbon
+      up.applyAxisAngle(forward, sm.bank);
+      right.applyAxisAngle(forward, sm.bank);
+      const mat4 = new THREE.Matrix4().makeBasis(right, forward, up);
+      const finishLine = new THREE.Mesh(
+        new THREE.PlaneGeometry(ROAD_W * 0.98, 1.5),
+        new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+      );
+      finishLine.quaternion.setFromRotationMatrix(mat4);
+      finishLine.position.set(sm.x, sm.y + 0.09, sm.z);
+      scene.add(finishLine);
+    })();
 
     const ROAD_YLIFT = 0.04;
     function trackPos(laneX, s, ride) {

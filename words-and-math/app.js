@@ -1159,9 +1159,11 @@
       btn.addEventListener("contextmenu", (e) => e.preventDefault());
     }
     function bindSteerBtn(btn, dir) {
+      if (!btn) return;
       blockRaceBtnSelect(btn);
       const down = (e) => {
         e.preventDefault();
+        e.stopPropagation();
         btn.classList.add("is-held");
         if (btn.setPointerCapture && e.pointerId != null) {
           try { btn.setPointerCapture(e.pointerId); } catch (err) {}
@@ -1177,6 +1179,9 @@
       btn.addEventListener("pointerup", up);
       btn.addEventListener("pointercancel", up);
       btn.addEventListener("lostpointercapture", up);
+      // iOS Safari sometimes drops pointerup — also clear on touchend
+      btn.addEventListener("touchend", up, { passive: false });
+      btn.addEventListener("touchcancel", up, { passive: false });
     }
     bindSteerBtn($("raceLeftBtn"), -1);
     bindSteerBtn($("raceRightBtn"), 1);
