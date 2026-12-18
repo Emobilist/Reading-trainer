@@ -235,6 +235,15 @@
     root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     const wrap = new THREE.Group();
     wrap.add(root);
+    // Re-measure after normalize: race heading is −Z, so length should dominate on Z
+    const sized = new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3());
+    let faceYaw = 0;
+    if (sized.x > sized.z * 1.2) {
+      // Model length is along X — rotate so nose points −Z
+      faceYaw = -Math.PI / 2;
+    }
+    wrap.userData.faceYaw = faceYaw;
+    wrap.userData.rideHeight = 0.1;
     return wrap;
   }
 
@@ -258,7 +267,8 @@
       });
       paintBody(root, car);
       const wrap = normalizeModel(root);
-      wrap.userData.faceYaw = faceYawFor(url);
+      // Prefer measured orientation; keep URL hint only if measure is ambiguous
+      if (!wrap.userData.faceYaw) wrap.userData.faceYaw = faceYawFor(url);
       return wrap;
     }).catch(function (err) {
       if (global.console) console.warn("car model failed", url, err);
@@ -1836,12 +1846,13 @@
     finishLine.position.set(fin.x, fin.y + 0.07, fin.z);
     scene.add(finishLine);
 
-    function trackPos(laneX, s) {
+    function trackPos(laneX, s, ride) {
       const sm = roadSample(s);
       const r = roadRight(s);
+      const lift = ride != null ? ride : 0.1;
       return {
         x: sm.x + r.x * laneX,
-        y: sm.y + Math.sin(sm.bank) * laneX * 0.22,
+        y: sm.y + lift + Math.sin(sm.bank) * laneX * 0.22,
         z: sm.z + r.z * laneX,
       };
     }
@@ -1872,7 +1883,7 @@
       if (player && player.parent) scene.remove(player);
       player = obj;
       player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
-      const pos = trackPos(x, dist);
+      const pos = trackPos(x, dist, player.userData.rideHeight || 0.1);
       player.position.set(pos.x, pos.y, pos.z);
       playerWheels = collectWheels(player);
       if (quality !== "low") addGlowLights(player);
@@ -1882,7 +1893,8 @@
     function mountRival(i, obj) {
       if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
       rivals[i].mesh = obj;
-      const pos = trackPos(rivals[i].x, rivals[i].dist);
+      rivals[i].ride = obj.userData.rideHeight || 0.1;
+      const pos = trackPos(rivals[i].x, rivals[i].dist, rivals[i].ride);
       rivals[i].mesh.position.set(pos.x, pos.y, pos.z);
       rivals[i].mesh.rotation.y = (obj.userData.faceYaw || 0) + roadYaw(rivals[i].dist);
       rivals[i].wheels = collectWheels(obj);
@@ -2121,7 +2133,7 @@
       bodyRoll += ((-smoothSteer * 0.09 - bank * 0.35) - bodyRoll) * Math.min(1, dt * 8);
       const pitchTarget = boosting ? -0.035 : (speed < targetSpd - 0.5 ? 0.02 : 0);
       bodyPitch += (pitchTarget - bodyPitch) * Math.min(1, dt * 6);
-      const pPos = trackPos(x, dist);
+      const pPos = trackPos(x, dist, player.userData.rideHeight || 0.1);
       player.position.set(pPos.x, pPos.y, pPos.z);
       player.rotation.set(bodyPitch, face + yaw + steerYaw, bodyRoll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(speed * dt * 4.8); });
@@ -2130,10 +2142,9 @@
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        const rp = trackPos(r.x, r.dist);
+        const rp = trackPos(r.x, r.dist, r.ride || 0.1);
         r.mesh.position.set(rp.x, rp.y, rp.z);
-        r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
-        r.mesh.rotation.z = -roadBank(r.dist) * 0.35;
+        r.mesh.rotation.set(0, (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist), -roadBank(r.dist) * 0.35);
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
