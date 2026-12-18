@@ -1024,102 +1024,201 @@
     return tex;
   }
 
-  function makeSun() {
-    const g = new THREE.Group();
-    const core = new THREE.Mesh(
-      new THREE.SphereGeometry(1.6, 18, 18),
-      new THREE.MeshBasicMaterial({ color: 0xfff06a, fog: false, depthTest: false })
-    );
-    g.add(core);
-    const glow = new THREE.Mesh(
-      new THREE.SphereGeometry(2.8, 18, 18),
-      new THREE.MeshBasicMaterial({
-        color: 0xffc94a,
-        transparent: true,
-        opacity: 0.55,
-        depthWrite: false,
-        depthTest: false,
-        fog: false,
-      })
-    );
-    g.add(glow);
-    const halo = new THREE.Mesh(
-      new THREE.SphereGeometry(4.4, 18, 18),
-      new THREE.MeshBasicMaterial({
-        color: 0xffe08a,
-        transparent: true,
-        opacity: 0.28,
-        depthWrite: false,
-        depthTest: false,
-        fog: false,
-      })
-    );
-    g.add(halo);
-    g.renderOrder = -2;
-    return g;
+  function makeSunTexture() {
+    const c = document.createElement("canvas");
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext("2d");
+    const g = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+    g.addColorStop(0, "rgba(255, 250, 210, 1)");
+    g.addColorStop(0.22, "rgba(255, 230, 120, 0.95)");
+    g.addColorStop(0.5, "rgba(255, 200, 80, 0.35)");
+    g.addColorStop(1, "rgba(255, 210, 120, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
   }
 
-  function makeCloud() {
-    const g = new THREE.Group();
-    const mat = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+  function makeSun() {
+    const mat = new THREE.SpriteMaterial({
+      map: makeSunTexture(),
       transparent: true,
-      opacity: 0.92,
       depthWrite: false,
       depthTest: false,
       fog: false,
+      opacity: 1,
     });
-    [
-      [0, 0, 0, 0.85],
-      [0.9, 0.08, 0.12, 0.7],
-      [-0.85, 0.05, -0.1, 0.65],
-      [0.2, 0.35, 0.05, 0.55],
-      [-0.35, 0.28, 0.15, 0.48],
-      [0.55, -0.05, -0.2, 0.42],
-    ].forEach(function (p) {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(p[3], 10, 10), mat);
-      m.position.set(p[0], p[1], p[2]);
-      g.add(m);
+    const sun = new THREE.Sprite(mat);
+    sun.scale.set(7.5, 7.5, 1);
+    sun.renderOrder = -2;
+    return sun;
+  }
+
+  function makeCloudTexture(variant) {
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 512, 256);
+    // Opaque cumulus silhouette + soft rim + noisy volume shading
+    const layouts = [
+      {
+        body: [100, 165, 310, 55],
+        bumps: [[145, 145, 52], [200, 118, 64], [265, 108, 70], [330, 122, 58], [380, 150, 44]],
+      },
+      {
+        body: [120, 170, 275, 50],
+        bumps: [[160, 150, 48], [220, 124, 60], [285, 116, 66], [345, 145, 46]],
+      },
+      {
+        body: [90, 162, 330, 58],
+        bumps: [[135, 142, 54], [195, 112, 68], [260, 102, 74], [325, 114, 62], [385, 140, 50], [235, 148, 42]],
+      },
+    ];
+    const L = layouts[variant % layouts.length];
+    const off = document.createElement("canvas");
+    off.width = 512;
+    off.height = 256;
+    const o = off.getContext("2d");
+
+    function fillMass(g) {
+      g.fillStyle = "#ffffff";
+      g.beginPath();
+      g.ellipse(L.body[0] + L.body[2] / 2, L.body[1], L.body[2] / 2, L.body[3] / 2, 0, 0, Math.PI * 2);
+      g.fill();
+      L.bumps.forEach(function (b) {
+        g.beginPath();
+        g.arc(b[0], b[1], b[2], 0, Math.PI * 2);
+        g.fill();
+      });
+    }
+
+    fillMass(o);
+    // Narrow soft rim only (keeps silhouette readable in the sky)
+    try {
+      ctx.filter = "blur(7px)";
+    } catch (e) {}
+    ctx.globalAlpha = 0.55;
+    ctx.drawImage(off, 0, 0);
+    ctx.globalAlpha = 1;
+    try {
+      ctx.filter = "none";
+    } catch (e) {}
+    fillMass(ctx);
+
+    // Volume shading + soft noise flecks inside the mass
+    ctx.globalCompositeOperation = "source-atop";
+    const shade = ctx.createLinearGradient(0, 95, 0, 230);
+    shade.addColorStop(0, "rgba(255,252,248,0.15)");
+    shade.addColorStop(0.4, "rgba(245,248,252,0)");
+    shade.addColorStop(0.72, "rgba(165,180,200,0.35)");
+    shade.addColorStop(1, "rgba(110,125,145,0.55)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, 512, 256);
+    // Pocket shadows between lobes
+    L.bumps.forEach(function (b, i) {
+      const g = ctx.createRadialGradient(b[0], b[1] + b[2] * 0.35, 2, b[0], b[1] + b[2] * 0.2, b[2] * 0.95);
+      g.addColorStop(0, "rgba(150,165,185," + (0.08 + (i % 3) * 0.04) + ")");
+      g.addColorStop(1, "rgba(150,165,185,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(b[0], b[1] + b[2] * 0.15, b[2] * 0.95, 0, Math.PI * 2);
+      ctx.fill();
     });
-    g.renderOrder = -1;
-    return g;
+    // Fine grain so clouds don't look like flat white stickers
+    const img = ctx.getImageData(0, 0, 512, 256);
+    const d = img.data;
+    let seed = 1103 + variant * 97;
+    function rnd() {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    }
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 20) continue;
+      const n = (rnd() - 0.5) * 18;
+      d[i] = Math.max(0, Math.min(255, d[i] + n));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n * 0.9));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n * 0.75));
+    }
+    ctx.putImageData(img, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    return tex;
+  }
+
+  const cloudTexCache = [];
+  function cloudTexture(variant) {
+    const v = variant % 3;
+    if (!cloudTexCache[v]) cloudTexCache[v] = makeCloudTexture(v);
+    return cloudTexCache[v];
+  }
+
+  function makeCloud(variant, wide, tall) {
+    const mat = new THREE.SpriteMaterial({
+      map: cloudTexture(variant || 0),
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+      opacity: 1,
+    });
+    const cloud = new THREE.Sprite(mat);
+    cloud.scale.set(wide || 5.5, tall || 2.6, 1);
+    cloud.renderOrder = -1;
+    return cloud;
   }
 
   function attachSkyToCamera(camera) {
-    // Keep sun + clouds in camera space so they always sit in the sky band
+    // Keep sun + near clouds in camera space so the sky band always reads
     const rig = new THREE.Group();
     camera.add(rig);
     const sun = makeSun();
-    sun.position.set(6.8, 5.2, -16);
+    sun.position.set(7.2, 5.6, -18);
     rig.add(sun);
+    // Fewer, larger clouds so each cumulus silhouette stays readable
     const cloudSlots = [
-      [-5.5, 3.4, -12, 1.5],
-      [3.0, 2.8, -10, 1.2],
-      [-2.4, 4.0, -16, 1.7],
-      [5.5, 3.1, -19, 1.4],
-      [-7.2, 2.6, -15, 1.15],
-      [0.6, 4.3, -21, 1.9],
-      [-4.0, 3.0, -22, 1.3],
+      [-6.8, 3.8, -16, 0, 9.2, 3.1],
+      [4.6, 3.2, -14, 1, 7.6, 2.6],
+      [-1.2, 4.6, -22, 2, 10.5, 3.4],
+      [7.0, 3.6, -26, 0, 8.2, 2.7],
+      [-8.4, 2.9, -30, 1, 7.0, 2.4],
     ];
     const drifting = [];
     cloudSlots.forEach(function (s) {
-      const cloud = makeCloud();
+      const cloud = makeCloud(s[3], s[4], s[5]);
       cloud.position.set(s[0], s[1], s[2]);
-      cloud.scale.setScalar(s[3]);
       cloud.userData.baseX = s[0];
-      cloud.userData.drift = 0.35 + Math.abs(s[0]) * 0.02;
+      cloud.userData.drift = 0.25 + Math.abs(s[0]) * 0.015;
       rig.add(cloud);
       drifting.push(cloud);
     });
     return { rig: rig, sun: sun, clouds: drifting };
   }
 
-  function addSkyAndWeather(scene, camera) {
+  function addWorldClouds(scene, finishAt) {
+    // Distant sky clouds along the track for depth while driving
+    for (let z = 24; z < finishAt + 40; z += 42) {
+      const side = (Math.floor(z / 42) % 2 === 0) ? -1 : 1;
+      const cloud = makeCloud(Math.floor(z / 11) % 3, 22 + (z % 5), 6.2 + (z % 2) * 0.6);
+      cloud.position.set(side * (26 + (z % 8)), 20 + (z % 6), -z);
+      scene.add(cloud);
+    }
+  }
+
+  function addSkyAndWeather(scene, camera, finishAt) {
     scene.background = makeSkyBackground();
     const sunLight = new THREE.DirectionalLight(0xfff0c8, 0.65);
     sunLight.position.set(20, 30, 10);
     scene.add(sunLight);
-    return attachSkyToCamera(camera);
+    const skyFx = attachSkyToCamera(camera);
+    addWorldClouds(scene, finishAt || 200);
+    return skyFx;
   }
 
   function screenAngle() {
@@ -1169,13 +1268,13 @@
     let composer = null;
     // Camera must be in the scene for camera-space sun/clouds to render
     scene.add(camera);
-    const skyFx = addSkyAndWeather(scene, camera);
 
-    let finishAt = 160;
+    let finishAt = 240; // ~50% longer than before; still well under 2 min
     try {
       if (typeof location !== "undefined" && /(?:\?|&)short=1(?:&|$)/.test(location.search || "")) finishAt = 36;
       if (typeof window !== "undefined" && window.__RACE_SHORT__) finishAt = 36;
     } catch (e) {}
+    const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const trackLen = finishAt + 40;
 
     const grass = new THREE.Mesh(
