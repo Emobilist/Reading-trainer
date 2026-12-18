@@ -2015,12 +2015,14 @@
     }
 
     function tryCollect() {
-      const px = worldX(x, dist);
+      // Compare in track space (s + lane), not raw XYZ — curves make z ≠ −s with lateral offset
       pickups.forEach(function (p) {
         if (p.userData.taken) return;
-        const dz = Math.abs(-p.position.z - dist);
-        const dx = Math.abs(p.position.x - px);
-        if (dz < 1.6 && dx < 1.45) {
+        const s = p.userData.trackS != null ? p.userData.trackS : -p.position.z;
+        const lx = p.userData.laneX != null ? p.userData.laneX : 0;
+        const ds = Math.abs(s - dist);
+        const dx = Math.abs(lx - x);
+        if (ds < 1.7 && dx < 1.55) {
           p.userData.taken = true;
           p.visible = false;
           if (p.userData.kind === "nitro") {
