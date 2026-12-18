@@ -15,6 +15,12 @@
     { body: "#84cc16", accent: "#ecfccb", cabin: "#1a2e05" },
     { body: "#f97316", accent: "#ffedd5", cabin: "#431407" },
     { body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e" },
+    { body: "#b45309", accent: "#fde68a", cabin: "#451a03" },
+    { body: "#be123c", accent: "#fecdd3", cabin: "#4c0519" },
+    { body: "#0369a1", accent: "#bae6fd", cabin: "#0c4a6e" },
+    { body: "#4d7c0f", accent: "#d9f99d", cabin: "#1a2e05" },
+    { body: "#6d28d9", accent: "#ddd6fe", cabin: "#2e1065" },
+    { body: "#c2410c", accent: "#ffedd5", cabin: "#7c2d12" },
   ];
 
   const STYLES = ["coupe", "muscle", "hotrod", "truck", "racer", "wagon"];
@@ -23,6 +29,8 @@
     "Night Nitro", "Pearl Punch", "Teal Thunder", "Berry Blaze", "Lime Lightning",
     "Orange Orbit", "Sky Streak", "Cherry Charger", "Gold Glider", "Forest Flash",
     "Coral Cruiser", "Ink Interceptor", "Candy Comet", "Jade Jet", "Amber Arrow",
+    "Crimson Comet", "Aqua Ace", "Storm Sprinter", "Neon Nomad", "Copper Cruiser",
+    "Silver Surge", "Maple Mach", "Turbo Tulip", "Pixel Piper", "Zap Zeppelin",
   ];
 
   function hash(str) {
@@ -96,17 +104,20 @@
   }
 
   function carForLevel(mode, level, index) {
-    const h = hash(mode + ":" + level.id + ":" + index);
-    const paint = PAINTS[h % PAINTS.length];
-    const style = STYLES[h % STYLES.length];
-    const base = NAMES[h % NAMES.length];
+    // Index-based looks so consecutive unlocks never share paint/style/name
+    // (hash collisions previously made e.g. M2 and M3 look identical).
     const tag = mode === "math" ? "M" : "L";
+    // Letters path offset so M-cars and L-cars of the same number still differ
+    const lookIndex = mode === "letters" ? index + 7 : index;
+    const paint = PAINTS[lookIndex % PAINTS.length];
+    const style = STYLES[lookIndex % STYLES.length];
+    const baseName = NAMES[lookIndex % NAMES.length];
     const car = {
       id: mode + "-" + level.id,
       levelId: level.id,
       mode: mode,
       index: index + 1,
-      name: base + " " + tag + (index + 1),
+      name: baseName + " " + tag + (index + 1),
       body: paint.body,
       accent: paint.accent,
       cabin: paint.cabin,
@@ -156,7 +167,18 @@
     const w = size === "lg" ? 220 : size === "sm" ? 92 : 140;
     const h = Math.round(w * 0.48);
     const sticker = car.sticker ? stickerGlyph(car.sticker) : "";
-    const spoiler = car.style === "racer" || car.style === "muscle" || car.style === "hotrod";
+    const style = car.style || "coupe";
+    const spoiler = style === "racer" || style === "muscle" || style === "hotrod";
+    const tall = style === "truck" || style === "wagon";
+    // Distinct silhouettes per style so neighbors never look like clones in the case
+    const bodyPath = tall
+      ? "M20 48 C22 30 36 24 52 24 L70 24 C86 24 104 26 118 30 L140 36 C148 38 150 44 150 50 L150 56 C150 60 146 62 140 62 L28 62 C20 62 18 56 20 48 Z"
+      : style === "hotrod"
+        ? "M18 50 C22 40 30 34 44 32 L58 22 C68 16 96 16 110 24 L132 34 C146 38 150 44 148 52 L146 58 C146 62 140 64 132 64 L28 64 C20 64 16 58 18 50 Z"
+        : "M22 46 C24 34 34 28 48 26 L62 18 C70 14 92 14 104 20 L124 28 C140 32 146 38 146 46 L146 52 C146 56 142 58 136 58 L28 58 C22 58 20 54 22 46 Z";
+    const cabinPath = tall
+      ? "M58 26 C70 24 96 24 112 30 L120 38 L56 38 Z"
+      : "M64 20 C72 16 90 16 100 22 L112 30 L58 30 Z";
     // Always paint a visible SVG first — GL thumbs are async and often blank on iPhone
     const svg =
       '<svg class="diecast size-' + size + '" viewBox="0 0 160 76" width="' + w + '" height="' + h + '" aria-hidden="true">' +
@@ -164,10 +186,10 @@
       (spoiler
         ? '<path d="M18 30 L8 18 L22 22 Z" fill="' + car.accent + '"/>'
         : "") +
-      '<path d="M22 46 C24 34 34 28 48 26 L62 18 C70 14 92 14 104 20 L124 28 C140 32 146 38 146 46 L146 52 C146 56 142 58 136 58 L28 58 C22 58 20 54 22 46 Z" fill="' + car.body + '"/>' +
-      '<path d="M64 20 C72 16 90 16 100 22 L112 30 L58 30 Z" fill="' + car.cabin + '"/>' +
+      '<path d="' + bodyPath + '" fill="' + car.body + '"/>' +
+      '<path d="' + cabinPath + '" fill="' + car.cabin + '"/>' +
       '<path d="M68 22 C74 19 88 19 96 23 L104 29 L64 29 Z" fill="#dbeafe" opacity="0.9"/>' +
-      '<rect x="70" y="34" width="28" height="6" rx="2" fill="' + car.accent + '"/>' +
+      '<rect x="70" y="' + (tall ? 40 : 34) + '" width="28" height="6" rx="2" fill="' + car.accent + '"/>' +
       '<circle cx="142" cy="42" r="3" fill="#fde68a"/>' +
       '<circle cx="26" cy="44" r="2.5" fill="#fb7185"/>' +
       '<circle cx="48" cy="58" r="11" fill="#1f2937"/>' +

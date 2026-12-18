@@ -135,8 +135,26 @@
     "models/executive-sedan.glb",
   ];
 
+  function allModelUrls() {
+    return [
+      MODEL_BY_STYLE.coupe,
+      MODEL_BY_STYLE.muscle,
+      MODEL_BY_STYLE.hotrod,
+      MODEL_BY_STYLE.racer,
+      MODEL_BY_STYLE.truck,
+      MODEL_BY_STYLE.wagon,
+      EXTRA_MODELS[0],
+      EXTRA_MODELS[1],
+      EXTRA_MODELS[2],
+      EXTRA_MODELS[3],
+    ];
+  }
+
   function modelUrl(car) {
-    if (car && car.index && car.index % 5 === 0) return EXTRA_MODELS[car.index % EXTRA_MODELS.length];
+    // Rotate through every GLB by unlock index so neighbors never share a body shape
+    const all = allModelUrls();
+    const idx = Math.max(0, Number(car && car.index) - 1);
+    if (Number.isFinite(idx) && idx >= 0) return all[idx % all.length];
     return MODEL_BY_STYLE[(car && car.style) || "coupe"] || MODEL_BY_STYLE.coupe;
   }
 
