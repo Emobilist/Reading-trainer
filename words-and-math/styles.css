@@ -1263,8 +1263,15 @@ button {
   grid-area: 1 / 1;
 }
 
-.diecast-wrap .diecast-photo[hidden] {
+/* Safari often ignores [hidden] on <svg> — force a single visible graphic */
+.diecast-wrap .diecast[hidden],
+.diecast-wrap .diecast-photo[hidden],
+.diecast-wrap.is-photo .diecast {
   display: none !important;
+}
+
+.diecast-wrap.is-photo .diecast-photo {
+  display: block !important;
 }
 
 .case-cell {

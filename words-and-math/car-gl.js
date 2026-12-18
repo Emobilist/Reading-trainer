@@ -1641,10 +1641,17 @@
       };
       thumb(car).then(function (src) {
         if (!src || !img.isConnected) return;
+        const wrap = img.parentElement;
         img.src = src;
         img.hidden = false;
-        const svg = img.parentElement && img.parentElement.querySelector("svg.diecast");
-        if (svg) svg.hidden = true;
+        img.removeAttribute("hidden");
+        const svg = wrap && wrap.querySelector("svg.diecast");
+        if (svg) {
+          svg.hidden = true;
+          svg.setAttribute("hidden", "");
+          svg.style.display = "none";
+        }
+        if (wrap && wrap.classList) wrap.classList.add("is-photo");
       }).catch(function () {});
     });
   }
