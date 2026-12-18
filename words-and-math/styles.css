@@ -1860,6 +1860,8 @@ button {
 
 .race-controls-premium {
   align-items: stretch;
+  flex-shrink: 0;
+  z-index: 6;
 }
 
 .race-steer-btn {
@@ -1871,10 +1873,10 @@ button {
   font-size: 1.55rem;
   font-weight: 800;
   color: #0f172a;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 8px 20px rgba(15, 23, 42, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55), 0 8px 20px rgba(15, 23, 42, 0.18);
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -1922,6 +1924,10 @@ button {
   margin-top: 10px;
 }
 
+.race-stage {
+  position: relative;
+}
+
 .race-lobby[hidden],
 .race-stage[hidden] {
   display: none !important;
@@ -1960,9 +1966,9 @@ button {
 }
 
 .race-stage canvas {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   width: 100%;
-  min-height: 280px;
+  min-height: 180px;
   border-radius: 18px;
   background: #87c4e8;
   touch-action: none;
@@ -1973,9 +1979,13 @@ button {
 
 .race-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 8px;
   justify-content: center;
+  align-items: stretch;
+  flex-shrink: 0;
+  width: 100%;
+  padding: 4px 2px 2px;
 }
 
 .race-controls .btn {
@@ -1990,12 +2000,47 @@ button {
 }
 
 @media (max-width: 900px) {
-  .race-stage canvas {
-    min-height: min(52vh, 420px);
+  /* Overlay steer buttons on the canvas so they never scroll/clip away */
+  .race-stage {
+    gap: 4px;
   }
+  .race-hud {
+    flex-shrink: 0;
+    padding: 2px 2px 0;
+  }
+  .race-stage canvas {
+    flex: 1 1 0;
+    min-height: 0;
+    /* Room for overlaid controls */
+    margin-bottom: 0;
+  }
+  .race-controls,
+  .race-controls-premium {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 12;
+    flex-wrap: nowrap;
+    margin: 0;
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0), rgba(15, 23, 42, 0.45) 40%, rgba(15, 23, 42, 0.55));
+    box-sizing: border-box;
+  }
+  .race-steer-btn {
+    background: rgba(255, 255, 255, 0.92);
+    color: #0f172a;
+  }
+  .race-steer-btn,
+  .race-nitro-btn,
   .race-controls .btn {
     flex: 1 1 0;
-    min-height: 56px;
+    min-height: 62px;
+  }
+  .race-settings-btn {
+    flex: 0 0 48px;
+    min-width: 48px;
+    background: rgba(255, 255, 255, 0.85);
   }
 }
 
