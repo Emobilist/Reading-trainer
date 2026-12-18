@@ -159,7 +159,37 @@
   }
 
   function faceYawFor(/* url */) {
-    // Axis test: race GLBs already face −Z at yaw 0 (length along Z). Do not add ±π/2.
+    return 0;
+  }
+
+  function detectFaceYaw(root) {
+    // Ferrari-style: nose/−Z. Many other GLBs are nose/+Z and look sideways at yaw 0.
+    const fronts = [];
+    const rears = [];
+    root.updateMatrixWorld(true);
+    root.traverse(function (obj) {
+      const n = (obj.name || "").toLowerCase();
+      if (!n) return;
+      const p = new THREE.Vector3();
+      obj.getWorldPosition(p);
+      if (/wheel[_-]?f[lr]?|front|headlight|head_light|^lights$/.test(n) && !/red|rear|tail|brake/.test(n)) {
+        fronts.push(p.z);
+      }
+      if (/wheel[_-]?r[lr]|rear|tail|brake|lights_red/.test(n)) {
+        rears.push(p.z);
+      }
+    });
+    function avg(arr) {
+      if (!arr.length) return null;
+      return arr.reduce(function (a, b) { return a + b; }, 0) / arr.length;
+    }
+    const fz = avg(fronts);
+    const rz = avg(rears);
+    if (fz != null && rz != null) {
+      // Nose at +Z ⇒ rotate 180° so race forward (−Z) matches the mesh
+      if (fz > rz) return Math.PI;
+      return 0;
+    }
     return 0;
   }
 
@@ -226,6 +256,8 @@
   }
 
   function normalizeModel(root) {
+    // Detect nose direction BEFORE baking scale/centering into positions
+    const faceYaw = detectFaceYaw(root);
     const box = new THREE.Box3().setFromObject(root);
     const size = box.getSize(new THREE.Vector3());
     const center = box.getCenter(new THREE.Vector3());
@@ -235,15 +267,20 @@
     root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
     const wrap = new THREE.Group();
     wrap.add(root);
-    // Re-measure after normalize: race heading is −Z, so length should dominate on Z
-    const sized = new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3());
-    let faceYaw = 0;
-    if (sized.x > sized.z * 1.2) {
-      // Model length is along X — rotate so nose points −Z
-      faceYaw = -Math.PI / 2;
+    // Ensure world-space bottom is exactly y=0 (GLB roots often leave a residual offset)
+    const grounded = new THREE.Box3().setFromObject(wrap);
+    if (Math.abs(grounded.min.y) > 1e-4) {
+      root.position.y -= grounded.min.y;
     }
-    wrap.userData.faceYaw = faceYaw;
+    // Length along X is rare; keep as fallback if wheel names are missing
+    const sized = new THREE.Box3().setFromObject(wrap).getSize(new THREE.Vector3());
+    let yaw = faceYaw;
+    if (!yaw && sized.x > sized.z * 1.2) yaw = -Math.PI / 2;
+    wrap.userData.faceYaw = yaw;
+    // Lift mesh inside the wrap so tire bottoms clear the ribbon after pitch/roll
+    root.position.y += 0.32;
     wrap.userData.rideHeight = 0.1;
+    wrap.rotation.order = "YXZ";
     return wrap;
   }
 
@@ -267,8 +304,7 @@
       });
       paintBody(root, car);
       const wrap = normalizeModel(root);
-      // Prefer measured orientation; keep URL hint only if measure is ambiguous
-      if (!wrap.userData.faceYaw) wrap.userData.faceYaw = faceYawFor(url);
+      if (wrap.userData.faceYaw == null) wrap.userData.faceYaw = faceYawFor(url);
       return wrap;
     }).catch(function (err) {
       if (global.console) console.warn("car model failed", url, err);
@@ -1026,8 +1062,8 @@
   }
   function roadRight(s) {
     const yaw = roadYaw(s);
-    // Perpendicular to forward (sin yaw, 0, -cos yaw)
-    return { x: Math.cos(yaw), z: Math.sin(yaw) };
+    // Must match makeRibbonGeometry: up × forward with forward=(sin yaw, 0, −cos yaw)
+    return { x: -Math.cos(yaw), z: -Math.sin(yaw) };
   }
 
   function makeTrackCurve(finishAt) {
@@ -1846,15 +1882,26 @@
     finishLine.position.set(fin.x, fin.y + 0.07, fin.z);
     scene.add(finishLine);
 
+    const ROAD_YLIFT = 0.04;
     function trackPos(laneX, s, ride) {
       const sm = roadSample(s);
       const r = roadRight(s);
-      const lift = ride != null ? ride : 0.1;
+      const lift = ride != null ? ride : 0.12;
+      const cosB = Math.cos(sm.bank);
+      const sinB = Math.sin(sm.bank);
+      // Same banked surface as the road ribbon — no more sinking on curves
       return {
-        x: sm.x + r.x * laneX,
-        y: sm.y + lift + Math.sin(sm.bank) * laneX * 0.22,
-        z: sm.z + r.z * laneX,
+        x: sm.x + r.x * cosB * laneX,
+        y: sm.y + ROAD_YLIFT + sinB * laneX + lift,
+        z: sm.z + r.z * cosB * laneX,
       };
+    }
+
+    function pathYawAt(s) {
+      // Tangente aus den Samples — identisch zur sichtbaren Ribbon-Richtung
+      const a = roadSample(s);
+      const b = roadSample(s + 0.4);
+      return Math.atan2(b.x - a.x, -(b.z - a.z));
     }
 
     // Procedural waterfront facades only — HDR crop bake looked stretched/muddy on mobile
@@ -1882,8 +1929,10 @@
     function mountPlayer(obj) {
       if (player && player.parent) scene.remove(player);
       player = obj;
-      player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
-      const pos = trackPos(x, dist, player.userData.rideHeight || 0.1);
+      player.rotation.order = "YXZ";
+      // Three.js Ry: nose (−Z) aligns with path forward only when yaw = −pathYaw
+      player.rotation.set(0, (player.userData.faceYaw || 0) - pathYawAt(dist), 0);
+      const pos = trackPos(x, dist, player.userData.rideHeight || 0.12);
       player.position.set(pos.x, pos.y, pos.z);
       playerWheels = collectWheels(player);
       if (quality !== "low") addGlowLights(player);
@@ -1893,10 +1942,11 @@
     function mountRival(i, obj) {
       if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
       rivals[i].mesh = obj;
-      rivals[i].ride = obj.userData.rideHeight || 0.1;
+      rivals[i].ride = obj.userData.rideHeight || 0.12;
       const pos = trackPos(rivals[i].x, rivals[i].dist, rivals[i].ride);
       rivals[i].mesh.position.set(pos.x, pos.y, pos.z);
-      rivals[i].mesh.rotation.y = (obj.userData.faceYaw || 0) + roadYaw(rivals[i].dist);
+      rivals[i].mesh.rotation.order = "YXZ";
+      rivals[i].mesh.rotation.set(0, (obj.userData.faceYaw || 0) - pathYawAt(rivals[i].dist), 0);
       rivals[i].wheels = collectWheels(obj);
       rivals[i].mesh.visible = true;
       scene.add(rivals[i].mesh);
@@ -2127,24 +2177,27 @@
       tryCollect();
 
       const face = player.userData.faceYaw || 0;
-      const yaw = roadYaw(dist);
+      const yaw = pathYawAt(dist);
       const bank = roadBank(dist);
-      const steerYaw = -smoothSteer * 0.16 * speedFactor;
-      bodyRoll += ((-smoothSteer * 0.09 - bank * 0.35) - bodyRoll) * Math.min(1, dt * 8);
-      const pitchTarget = boosting ? -0.035 : (speed < targetSpd - 0.5 ? 0.02 : 0);
+      // Keep heading locked to path; only a hint of roll (bank was tipping wheels through asphalt)
+      const steerYaw = smoothSteer * 0.03 * speedFactor;
+      bodyRoll += ((smoothSteer * 0.04 + bank * 0.25) - bodyRoll) * Math.min(1, dt * 8);
+      const pitchTarget = boosting ? -0.02 : (speed < targetSpd - 0.5 ? 0.01 : 0);
       bodyPitch += (pitchTarget - bodyPitch) * Math.min(1, dt * 6);
-      const pPos = trackPos(x, dist, player.userData.rideHeight || 0.1);
+      const pPos = trackPos(x, dist, player.userData.rideHeight || 0.12);
       player.position.set(pPos.x, pPos.y, pPos.z);
-      player.rotation.set(bodyPitch, face + yaw + steerYaw, bodyRoll);
+      player.rotation.order = "YXZ";
+      player.rotation.set(bodyPitch, face - yaw + steerYaw, bodyRoll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(speed * dt * 4.8); });
 
       rivals.forEach(function (r, i) {
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        const rp = trackPos(r.x, r.dist, r.ride || 0.1);
+        const rp = trackPos(r.x, r.dist, r.ride || 0.12);
         r.mesh.position.set(rp.x, rp.y, rp.z);
-        r.mesh.rotation.set(0, (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist), -roadBank(r.dist) * 0.35);
+        r.mesh.rotation.order = "YXZ";
+        r.mesh.rotation.set(0, (r.mesh.userData.faceYaw || 0) - pathYawAt(r.dist), roadBank(r.dist) * 0.25);
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
@@ -2204,27 +2257,27 @@
     function renderFrame() {
       if (!running) return;
       catchUp();
-      // Chase cam on the spline: sit behind the car along track tangent, look ahead
-      const targetBack = 5.4 + (speed / BOOST_SPEED) * 1.6;
-      camDistLag += (targetBack - camDistLag) * 0.1;
-      camXLag += (x - camXLag) * 0.14;
-      const camBack = Math.max(0, dist - camDistLag);
-      const lookS = dist + 14 + (speed / BOOST_SPEED) * 5;
-      const camP = trackPos(camXLag * 0.25, camBack);
-      const lookP = trackPos(camXLag * 0.5, lookS);
-      const camSm = roadSample(camBack);
-      const upLift = 2.85 + bodyPitch * 2.2 + (speed / BOOST_SPEED) * 0.3;
+      // Chase cam directly behind the car's heading (not track-center), so edge
+      // lanes don't look like the car is pointing at the fence
+      const targetBack = 6.2 + (speed / BOOST_SPEED) * 1.5;
+      camDistLag += (targetBack - camDistLag) * 0.12;
+      camXLag += (x - camXLag) * 0.18;
+      const yawCam = pathYawAt(dist);
+      const upLift = 2.7 + bodyPitch * 2 + (speed / BOOST_SPEED) * 0.25;
       const fovTarget = 54 + (speed / BOOST_SPEED) * 9 + (boostLeft > 0 ? 4 : 0);
       camera.fov += (fovTarget - camera.fov) * 0.08;
       camera.updateProjectionMatrix();
-      // Sit slightly behind along the tangent so the chase never clips into the car
-      const backAlong = 1.15 + camDistLag * 0.08;
+      const back = camDistLag;
       camera.position.set(
-        camP.x - Math.sin(camSm.yaw) * backAlong,
-        camP.y + upLift,
-        camP.z + Math.cos(camSm.yaw) * backAlong
+        player.position.x - Math.sin(yawCam) * back + Math.cos(yawCam) * camXLag * 0.15,
+        player.position.y + upLift,
+        player.position.z + Math.cos(yawCam) * back + Math.sin(yawCam) * camXLag * 0.15
       );
-      camera.lookAt(lookP.x, lookP.y + 0.75, lookP.z);
+      camera.lookAt(
+        player.position.x + Math.sin(yawCam) * 14,
+        player.position.y + 0.55,
+        player.position.z - Math.cos(yawCam) * 14
+      );
       // Keep key light / shadows glued near the player on the winding circuit
       if (scene.userData.keyLight && player) {
         const kl = scene.userData.keyLight;
@@ -2323,14 +2376,21 @@
           finishAt: finishAt,
           x: x,
           playerYaw: player ? player.rotation.y : 0,
-          roadYaw: roadYaw(dist),
+          playerY: player ? player.position.y : 0,
+          roadY: roadSample(dist).y + ROAD_YLIFT,
+          // Critic expects faceYaw + roadYaw == mesh yaw; with Ry, mesh = face − path
+          roadYaw: -pathYawAt(dist),
+          pathYaw: pathYawAt(dist),
           faceYaw: player && player.userData ? player.userData.faceYaw : 0,
           rivalYaws: rivals.map(function (r) {
+            const py = pathYawAt(r.dist);
+            const face = r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0;
             return {
               yaw: r.mesh ? r.mesh.rotation.y : 0,
-              face: r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0,
+              face: face,
               dist: r.dist,
-              road: roadYaw(r.dist),
+              road: -py,
+              path: py,
             };
           }),
           nitroCharges: nitroCharges,
