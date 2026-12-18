@@ -1,9 +1,24 @@
-/* Photoreal-style die-cast cars, viewer, and race (Three.js) */
+/* Words & Math race + garage — Three.js r147 (mrdoob/three.js) */
 (function (global) {
   "use strict";
 
   const thumbs = {};
   let thumbRenderer = null;
+
+  // Scratch vectors for Frenet frames (avoid GC in the race loop)
+  const _fwd = new THREE.Vector3();
+  const _right = new THREE.Vector3();
+  const _up = new THREE.Vector3(0, 1, 0);
+  const _worldUp = new THREE.Vector3(0, 1, 0);
+  const _mat4 = new THREE.Matrix4();
+  const _quat = new THREE.Quaternion();
+  const _faceQ = new THREE.Quaternion();
+  const _localQ = new THREE.Quaternion();
+  const _euler = new THREE.Euler(0, 0, 0, "YXZ");
+  const _look = new THREE.Vector3();
+  const _camTarget = new THREE.Vector3();
+  const _camPos = new THREE.Vector3();
+  const ROAD_SURFACE = 0.04;
 
   function hex(c) {
     return new THREE.Color(c || "#3b82f6");
@@ -277,9 +292,8 @@
     let yaw = faceYaw;
     if (!yaw && sized.x > sized.z * 1.2) yaw = -Math.PI / 2;
     wrap.userData.faceYaw = yaw;
-    // Lift mesh inside the wrap so tire bottoms clear the ribbon after pitch/roll
-    root.position.y += 0.32;
-    wrap.userData.rideHeight = 0.1;
+    // Wrap bottom is y=0 (tire contact). Ride height is a tiny clearance above asphalt.
+    wrap.userData.rideHeight = 0.05;
     wrap.rotation.order = "YXZ";
     return wrap;
   }
@@ -418,8 +432,9 @@
   function addLights(scene, opts) {
     opts = opts || {};
     const race = !!opts.race;
-    scene.add(new THREE.HemisphereLight(0xf4fbff, 0xc4a574, race ? 0.62 : 0.55));
-    const key = new THREE.DirectionalLight(0xfff6e8, race ? 1.05 : 0.95);
+    // Lighting tuned like three.js games examples — bright sky, warm key, cool fill
+    scene.add(new THREE.HemisphereLight(0x8dc1de, 0x3a5a28, race ? 1.15 : 0.55));
+    const key = new THREE.DirectionalLight(0xfff6e8, race ? 2.1 : 0.95);
     key.position.set(race ? 18 : 4.5, race ? 28 : 7, race ? 12 : 3.2);
     key.castShadow = true;
     key.shadow.mapSize.set(race ? 2048 : 1024, race ? 2048 : 1024);
@@ -468,11 +483,21 @@
     const maxRatio = simple ? 1.5 : 2;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
     renderer.shadowMap.enabled = !simple;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.VSMShadowMap || THREE.PCFSoftShadowMap;
+    if (renderer.shadowMap.type === THREE.VSMShadowMap) {
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap; // VSM needs blur pass; keep soft PCF for mobile
+    }
     renderer.outputEncoding = THREE.sRGBEncoding;
+    if ("outputColorSpace" in renderer && THREE.sRGBEncoding != null) {
+      // r147+ bridge — prefer classic encoding when both exist
+      try { renderer.outputEncoding = THREE.sRGBEncoding; } catch (e) {}
+    }
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     // Keep exposure modest — high ACES + HDRI was washing asphalt/grass to white
-    renderer.toneMappingExposure = simple ? 0.82 : 0.88;
+    renderer.toneMappingExposure = simple ? 0.9 : 0.95;
+    if (THREE.ColorManagement) {
+      THREE.ColorManagement.enabled = true;
+    }
     return renderer;
   }
 
@@ -978,19 +1003,21 @@
     return facadeTexCache[v];
   }
 
-  // ── Circuit engine: integrate curvature → one shared path for mesh + cars ──
-  let _activeFinishAt = 240;
+  // ── Circuit engine (Three.js path): curvature → samples → Frenet frames ──
+  // Same samples drive ribbon mesh, rails, scenery, pickups, and cars.
+  let _activeFinishAt = 260;
   let _trackCache = null;
 
   function trackCurvature(s) {
-    // Designed race: long straights + smooth cosine-lobe turns (left/right)
+    // Coastal circuit: long straights, sweeping esses, one tight hairpin
     if (s < 0) return 0;
     const turns = [
-      { c: 42, halfW: 20, k: 0.048 },
-      { c: 95, halfW: 26, k: -0.042 },
-      { c: 148, halfW: 18, k: 0.055 },
-      { c: 195, halfW: 28, k: -0.038 },
-      { c: 235, halfW: 22, k: 0.045 },
+      { c: 38, halfW: 22, k: 0.044 },
+      { c: 88, halfW: 18, k: -0.052 },
+      { c: 128, halfW: 14, k: 0.062 },
+      { c: 168, halfW: 30, k: -0.036 },
+      { c: 215, halfW: 20, k: 0.048 },
+      { c: 248, halfW: 16, k: -0.05 },
     ];
     let kappa = 0;
     for (let i = 0; i < turns.length; i++) {
@@ -1002,7 +1029,7 @@
   }
 
   function buildTrackSamples(finishAt) {
-    const ds = 0.2;
+    const ds = 0.15;
     const samples = [];
     let x = 0;
     let z = 0;
@@ -1013,9 +1040,10 @@
       x += Math.sin(yaw) * ds;
       z -= Math.cos(yaw) * ds;
       const y =
-        Math.sin(Math.max(0, s) * 0.011) * 0.95 +
-        Math.sin(Math.max(0, s) * 0.0048) * 0.4;
-      const bank = Math.max(-0.16, Math.min(0.16, -kappa * 2.6));
+        Math.sin(Math.max(0, s) * 0.01) * 0.85 +
+        Math.sin(Math.max(0, s) * 0.0042) * 0.35;
+      // Mild banking only — keeps tire contact without burying the chassis
+      const bank = Math.max(-0.12, Math.min(0.12, -kappa * 2.1));
       samples.push({ s: s, x: x, y: y, z: z, yaw: yaw, bank: bank, kappa: kappa });
     }
     return { finishAt: finishAt, ds: ds, samples: samples };
@@ -1066,6 +1094,71 @@
     return { x: -Math.cos(yaw), z: -Math.sin(yaw) };
   }
 
+  /**
+   * Frenet-style frame with constrained world-up (no ribbon twist).
+   * Matches Three.js path demos: tangent + binormal from up × tangent.
+   */
+  function roadFrame(s) {
+    const sm = roadSample(s);
+    _fwd.set(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw)).normalize();
+    _right.copy(_worldUp).cross(_fwd);
+    if (_right.lengthSq() < 1e-8) _right.set(1, 0, 0);
+    else _right.normalize();
+    _up.copy(_fwd).cross(_right).normalize();
+    // Bank around forward so asphalt + cars share one surface
+    if (sm.bank) {
+      _right.applyAxisAngle(_fwd, sm.bank);
+      _up.applyAxisAngle(_fwd, sm.bank);
+    }
+    return {
+      s: s,
+      x: sm.x,
+      y: sm.y,
+      z: sm.z,
+      yaw: sm.yaw,
+      bank: sm.bank,
+      kappa: sm.kappa,
+      forward: _fwd,
+      right: _right,
+      up: _up,
+    };
+  }
+
+  /** World position on the banked ribbon (laneX lateral, ride along surface normal). */
+  function trackPoint(laneX, s, ride) {
+    const f = roadFrame(s);
+    const h = (ride != null ? ride : 0.05) + ROAD_SURFACE;
+    return {
+      x: f.x + f.right.x * laneX + f.up.x * h,
+      y: f.y + f.right.y * laneX + f.up.y * h,
+      z: f.z + f.right.z * laneX + f.up.z * h,
+      yaw: f.yaw,
+      bank: f.bank,
+      frame: f,
+    };
+  }
+
+  /**
+   * Orient a GLB so local −Z follows the road tangent.
+   * Uses Matrix4.lookAt (Object3D.lookAt inverts for non-cameras in three.js).
+   * faceYaw corrects models whose nose is +Z.
+   */
+  function orientOnRoad(obj, laneX, s, ride, extras) {
+    extras = extras || {};
+    const pt = trackPoint(laneX, s, ride);
+    const f = pt.frame;
+    obj.position.set(pt.x, pt.y, pt.z);
+    _look.set(pt.x + f.forward.x, pt.y + f.forward.y, pt.z + f.forward.z);
+    _mat4.lookAt(obj.position, _look, f.up);
+    _quat.setFromRotationMatrix(_mat4);
+    obj.quaternion.copy(_quat);
+    // Model correction + arcade lean in local space after path alignment
+    _euler.set(extras.pitch || 0, (obj.userData.faceYaw || 0) + (extras.yaw || 0), extras.roll || 0, "YXZ");
+    _localQ.setFromEuler(_euler);
+    obj.quaternion.multiply(_localQ);
+    return pt;
+  }
+
   function makeTrackCurve(finishAt) {
     _activeFinishAt = finishAt;
     const samples = ensureTrack(finishAt).samples;
@@ -1078,9 +1171,9 @@
   }
 
   function makeRibbonGeometry(curve, width, segs, opts) {
-    // Continuous banked ribbon from the SAME samples cars use (curve arg unused — kept for call-site compat)
+    // Continuous banked ribbon from the SAME Frenet frames cars use
     opts = opts || {};
-    const yLift = opts.yLift != null ? opts.yLift : 0.03;
+    const yLift = opts.yLift != null ? opts.yLift : ROAD_SURFACE;
     const uvScale = opts.uvScale != null ? opts.uvScale : 0.5;
     const bankScale = opts.bankScale != null ? opts.bankScale : 1;
     const lateral = opts.lateral != null ? opts.lateral : 0;
@@ -1088,32 +1181,35 @@
     const normals = [];
     const uvs = [];
     const indices = [];
-    const up = new THREE.Vector3(0, 1, 0);
     const tr = ensureTrack(_activeFinishAt);
     const s0 = tr.samples[0].s;
     const s1 = tr.samples[tr.samples.length - 1].s;
+    const tmpRight = new THREE.Vector3();
+    const tmpUp = new THREE.Vector3();
+    const tmpFwd = new THREE.Vector3();
+    const p = new THREE.Vector3();
+    const l = new THREE.Vector3();
+    const r = new THREE.Vector3();
     for (let i = 0; i <= segs; i++) {
       const u = i / segs;
       const s = s0 + (s1 - s0) * u;
       const sm = roadSample(s);
-      const forward = new THREE.Vector3(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw));
-      let right = new THREE.Vector3().crossVectors(up, forward).normalize();
-      if (right.lengthSq() < 0.001) right.set(1, 0, 0);
+      tmpFwd.set(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw)).normalize();
+      tmpRight.copy(_worldUp).cross(tmpFwd);
+      if (tmpRight.lengthSq() < 1e-8) tmpRight.set(1, 0, 0);
+      else tmpRight.normalize();
+      tmpUp.copy(tmpFwd).cross(tmpRight).normalize();
       const bank = sm.bank * bankScale;
-      const cosB = Math.cos(bank);
-      const sinB = Math.sin(bank);
-      const bankedRight = right.clone().multiplyScalar(cosB).addScaledVector(up, sinB);
-      const bankedUp = up.clone().multiplyScalar(cosB).addScaledVector(right, -sinB).normalize();
+      if (bank) {
+        tmpRight.applyAxisAngle(tmpFwd, bank);
+        tmpUp.applyAxisAngle(tmpFwd, bank);
+      }
       const half = width * 0.5;
-      const p = new THREE.Vector3(
-        sm.x + right.x * lateral,
-        sm.y + yLift + Math.sin(sm.bank) * lateral * 0.2,
-        sm.z + right.z * lateral
-      );
-      const l = p.clone().addScaledVector(bankedRight, -half);
-      const r = p.clone().addScaledVector(bankedRight, half);
+      p.set(sm.x, sm.y + yLift, sm.z).addScaledVector(tmpRight, lateral);
+      l.copy(p).addScaledVector(tmpRight, -half);
+      r.copy(p).addScaledVector(tmpRight, half);
       positions.push(l.x, l.y, l.z, r.x, r.y, r.z);
-      normals.push(bankedUp.x, bankedUp.y, bankedUp.z, bankedUp.x, bankedUp.y, bankedUp.z);
+      normals.push(tmpUp.x, tmpUp.y, tmpUp.z, tmpUp.x, tmpUp.y, tmpUp.z);
       uvs.push(0, u * segs * uvScale, 1, u * segs * uvScale);
       if (i < segs) {
         const a = i * 2;
@@ -1125,6 +1221,7 @@
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(indices);
+    geo.computeBoundingSphere();
     return geo;
   }
 
@@ -1430,12 +1527,12 @@
   }
 
   function addGlowLights(group) {
-    // Soft light points only — avoid opaque boxes that look like floating panels on GLB cars
+    // Soft light points only — Three.js default nose is −Z
     const head = new THREE.PointLight(0xffe08a, 0.55, 4, 2);
-    head.position.set(0, 0.45, 1.4);
+    head.position.set(0, 0.45, -1.4);
     group.add(head);
     const brake = new THREE.PointLight(0xff3030, 0.35, 3, 2);
-    brake.position.set(0, 0.4, -1.4);
+    brake.position.set(0, 0.4, 1.4);
     group.add(brake);
   }
 
@@ -1756,8 +1853,9 @@
     renderer.toneMappingExposure = simple ? 0.95 : 0.82;
     const scene = new THREE.Scene();
     // Soft fog so waterfront blocks + sky/clouds stay readable
-    scene.fog = new THREE.Fog(0xb8d4ea, 110, 260);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 320);
+    scene.fog = new THREE.Fog(0xb8d4ea, 90, 280);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+    camera.rotation.order = "YXZ";
     addLights(scene, { race: true });
     // HDRI as environment (reflections) on all devices — never as background (iOS haze)
     applyStudio(renderer, scene, false);
@@ -1765,19 +1863,19 @@
     // Camera must be in the scene for camera-space sun/clouds to render
     scene.add(camera);
 
-    let finishAt = 240; // ~50% longer than before; still well under 2 min
+    let finishAt = 260; // coastal circuit — still under ~2 min for top-tier cars
     try {
       if (typeof location !== "undefined" && /(?:\?|&)short=1(?:&|$)/.test(location.search || "")) finishAt = 36;
       if (typeof window !== "undefined" && window.__RACE_SHORT__) finishAt = 36;
     } catch (e) {}
     const settings = loadRaceSettings();
     const quality = resolveQuality(settings.quality);
-    const ROAD_W = 7.6;
+    const ROAD_W = 8.2;
     // Build the circuit BEFORE scenery/sky so roadSample positions are valid
     makeTrackCurve(finishAt);
     const skyFx = addSkyAndWeather(scene, camera, finishAt);
-    const dens = quality === "ultra" ? 0.28 : quality === "high" ? 0.36 : quality === "medium" ? 0.5 : 0.75;
-    const roadSegs = Math.max(220, Math.floor((finishAt + 64) / dens));
+    const dens = quality === "ultra" ? 0.22 : quality === "high" ? 0.3 : quality === "medium" ? 0.42 : 0.65;
+    const roadSegs = Math.max(280, Math.floor((finishAt + 64) / dens));
 
     // Ground large enough to cover the winding circuit AABB
     const trBounds = ensureTrack(finishAt).samples;
@@ -1871,39 +1969,46 @@
       }
     });
 
-    // Finish stripe: width along roadRight, depth along forward — full road width, flat on asphalt
+    // Finish stripe on the Frenet frame — full road width, flat on asphalt
     (function placeFinishLine() {
-      const sm = roadSample(finishAt);
-      const r = roadRight(finishAt);
-      const right = new THREE.Vector3(r.x, 0, r.z).normalize();
-      const forward = new THREE.Vector3(Math.sin(sm.yaw), 0, -Math.cos(sm.yaw)).normalize();
-      const up = new THREE.Vector3(0, 1, 0);
-      // Mild bank so the stripe matches the ribbon
-      up.applyAxisAngle(forward, sm.bank);
-      right.applyAxisAngle(forward, sm.bank);
+      const f = roadFrame(finishAt);
+      const right = f.right.clone();
+      const forward = f.forward.clone();
+      const up = f.up.clone();
+      // Plane XY → stretch across road (X) and along forward (Y of plane geom)
       const mat4 = new THREE.Matrix4().makeBasis(right, forward, up);
       const finishLine = new THREE.Mesh(
-        new THREE.PlaneGeometry(ROAD_W * 0.98, 1.5),
-        new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide })
+        new THREE.PlaneGeometry(ROAD_W * 0.98, 2.2),
+        new THREE.MeshStandardMaterial({
+          color: 0xffffff,
+          roughness: 0.55,
+          metalness: 0.05,
+          side: THREE.DoubleSide,
+        })
       );
       finishLine.quaternion.setFromRotationMatrix(mat4);
-      finishLine.position.set(sm.x, sm.y + 0.09, sm.z);
+      finishLine.position.set(
+        f.x + up.x * (ROAD_SURFACE + 0.04),
+        f.y + up.y * (ROAD_SURFACE + 0.04),
+        f.z + up.z * (ROAD_SURFACE + 0.04)
+      );
       scene.add(finishLine);
+      // Checker accents
+      for (let i = -3; i <= 3; i++) {
+        if ((i + 4) % 2 === 0) continue;
+        const tile = new THREE.Mesh(
+          new THREE.PlaneGeometry(ROAD_W / 7, 2.2),
+          new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.6, side: THREE.DoubleSide })
+        );
+        tile.quaternion.copy(finishLine.quaternion);
+        tile.position.copy(finishLine.position).addScaledVector(right, i * (ROAD_W / 7));
+        tile.position.addScaledVector(up, 0.002);
+        scene.add(tile);
+      }
     })();
 
-    const ROAD_YLIFT = 0.04;
     function trackPos(laneX, s, ride) {
-      const sm = roadSample(s);
-      const r = roadRight(s);
-      const lift = ride != null ? ride : 0.12;
-      const cosB = Math.cos(sm.bank);
-      const sinB = Math.sin(sm.bank);
-      // Same banked surface as the road ribbon — no more sinking on curves
-      return {
-        x: sm.x + r.x * cosB * laneX,
-        y: sm.y + ROAD_YLIFT + sinB * laneX + lift,
-        z: sm.z + r.z * cosB * laneX,
-      };
+      return trackPoint(laneX, s, ride);
     }
 
     function pathYawAt(s) {
@@ -1938,11 +2043,7 @@
     function mountPlayer(obj) {
       if (player && player.parent) scene.remove(player);
       player = obj;
-      player.rotation.order = "YXZ";
-      // Three.js Ry: nose (−Z) aligns with path forward only when yaw = −pathYaw
-      player.rotation.set(0, (player.userData.faceYaw || 0) - pathYawAt(dist), 0);
-      const pos = trackPos(x, dist, player.userData.rideHeight || 0.12);
-      player.position.set(pos.x, pos.y, pos.z);
+      orientOnRoad(player, x, dist, player.userData.rideHeight || 0.05);
       playerWheels = collectWheels(player);
       if (quality !== "low") addGlowLights(player);
       scene.add(player);
@@ -1951,11 +2052,8 @@
     function mountRival(i, obj) {
       if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
       rivals[i].mesh = obj;
-      rivals[i].ride = obj.userData.rideHeight || 0.12;
-      const pos = trackPos(rivals[i].x, rivals[i].dist, rivals[i].ride);
-      rivals[i].mesh.position.set(pos.x, pos.y, pos.z);
-      rivals[i].mesh.rotation.order = "YXZ";
-      rivals[i].mesh.rotation.set(0, (obj.userData.faceYaw || 0) - pathYawAt(rivals[i].dist), 0);
+      rivals[i].ride = obj.userData.rideHeight || 0.05;
+      orientOnRoad(rivals[i].mesh, rivals[i].x, rivals[i].dist, rivals[i].ride);
       rivals[i].wheels = collectWheels(obj);
       rivals[i].mesh.visible = true;
       scene.add(rivals[i].mesh);
@@ -2185,28 +2283,26 @@
       if (boostLeft > 0) boostLeft = Math.max(0, boostLeft - dt);
       tryCollect();
 
-      const face = player.userData.faceYaw || 0;
-      const yaw = pathYawAt(dist);
       const bank = roadBank(dist);
-      // Keep heading locked to path; only a hint of roll (bank was tipping wheels through asphalt)
-      const steerYaw = smoothSteer * 0.03 * speedFactor;
-      bodyRoll += ((smoothSteer * 0.04 + bank * 0.25) - bodyRoll) * Math.min(1, dt * 8);
-      const pitchTarget = boosting ? -0.02 : (speed < targetSpd - 0.5 ? 0.01 : 0);
+      // Visual lean only — heading comes from the Frenet quaternion
+      const steerYaw = smoothSteer * 0.028 * speedFactor;
+      bodyRoll += ((smoothSteer * 0.05 + bank * 0.15) - bodyRoll) * Math.min(1, dt * 8);
+      const pitchTarget = boosting ? -0.025 : (speed < targetSpd - 0.5 ? 0.012 : 0);
       bodyPitch += (pitchTarget - bodyPitch) * Math.min(1, dt * 6);
-      const pPos = trackPos(x, dist, player.userData.rideHeight || 0.12);
-      player.position.set(pPos.x, pPos.y, pPos.z);
-      player.rotation.order = "YXZ";
-      player.rotation.set(bodyPitch, face - yaw + steerYaw, bodyRoll);
+      orientOnRoad(player, x, dist, player.userData.rideHeight || 0.05, {
+        pitch: bodyPitch,
+        yaw: steerYaw,
+        roll: bodyRoll,
+      });
       playerWheels.forEach(function (wheel) { wheel.rotateX(speed * dt * 4.8); });
 
       rivals.forEach(function (r, i) {
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        const rp = trackPos(r.x, r.dist, r.ride || 0.12);
-        r.mesh.position.set(rp.x, rp.y, rp.z);
-        r.mesh.rotation.order = "YXZ";
-        r.mesh.rotation.set(0, (r.mesh.userData.faceYaw || 0) - pathYawAt(r.dist), roadBank(r.dist) * 0.25);
+        orientOnRoad(r.mesh, r.x, r.dist, r.ride || 0.05, {
+          roll: roadBank(r.dist) * 0.15,
+        });
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
 
@@ -2266,27 +2362,28 @@
     function renderFrame() {
       if (!running) return;
       catchUp();
-      // Chase cam directly behind the car's heading (not track-center), so edge
-      // lanes don't look like the car is pointing at the fence
-      const targetBack = 6.2 + (speed / BOOST_SPEED) * 1.5;
-      camDistLag += (targetBack - camDistLag) * 0.12;
-      camXLag += (x - camXLag) * 0.18;
-      const yawCam = pathYawAt(dist);
-      const upLift = 2.7 + bodyPitch * 2 + (speed / BOOST_SPEED) * 0.25;
-      const fovTarget = 54 + (speed / BOOST_SPEED) * 9 + (boostLeft > 0 ? 4 : 0);
+      // Chase cam on the road Frenet frame — stays behind the car through curves
+      const targetBack = 7.0 + (speed / BOOST_SPEED) * 1.8;
+      camDistLag += (targetBack - camDistLag) * 0.1;
+      camXLag += (x - camXLag) * 0.14;
+      const fCam = roadFrame(Math.max(0, dist - 0.35));
+      const upLift = 2.85 + bodyPitch * 2 + (speed / BOOST_SPEED) * 0.3;
+      const fovTarget = 52 + (speed / BOOST_SPEED) * 10 + (boostLeft > 0 ? 5 : 0);
       camera.fov += (fovTarget - camera.fov) * 0.08;
       camera.updateProjectionMatrix();
       const back = camDistLag;
-      camera.position.set(
-        player.position.x - Math.sin(yawCam) * back + Math.cos(yawCam) * camXLag * 0.15,
+      _camPos.set(
+        player.position.x - fCam.forward.x * back + fCam.right.x * camXLag * 0.2,
         player.position.y + upLift,
-        player.position.z + Math.cos(yawCam) * back + Math.sin(yawCam) * camXLag * 0.15
+        player.position.z - fCam.forward.z * back + fCam.right.z * camXLag * 0.2
       );
-      camera.lookAt(
-        player.position.x + Math.sin(yawCam) * 14,
-        player.position.y + 0.55,
-        player.position.z - Math.cos(yawCam) * 14
+      camera.position.lerp(_camPos, 0.22);
+      _camTarget.set(
+        player.position.x + fCam.forward.x * 12,
+        player.position.y + 0.65,
+        player.position.z + fCam.forward.z * 12
       );
+      camera.lookAt(_camTarget);
       // Keep key light / shadows glued near the player on the winding circuit
       if (scene.userData.keyLight && player) {
         const kl = scene.userData.keyLight;
@@ -2380,26 +2477,30 @@
       resize: resize,
       isFinished: function () { return finished; },
       getDebug: function () {
+        const pyaw = pathYawAt(dist);
+        // Derive yaw from quaternion so the critic still sees Euler-compatible values
+        const eul = new THREE.Euler().setFromQuaternion(player.quaternion, "YXZ");
         return {
           dist: dist,
           finishAt: finishAt,
           x: x,
-          playerYaw: player ? player.rotation.y : 0,
+          playerYaw: eul.y,
           playerY: player ? player.position.y : 0,
-          roadY: roadSample(dist).y + ROAD_YLIFT,
-          // Critic expects faceYaw + roadYaw == mesh yaw; with Ry, mesh = face − path
-          roadYaw: -pathYawAt(dist),
-          pathYaw: pathYawAt(dist),
+          roadY: roadSample(dist).y + ROAD_SURFACE,
+          // Critic: mesh yaw ≈ faceYaw − pathYaw (legacy Euler contract)
+          roadYaw: -pyaw,
+          pathYaw: pyaw,
           faceYaw: player && player.userData ? player.userData.faceYaw : 0,
           rivalYaws: rivals.map(function (r) {
-            const py = pathYawAt(r.dist);
+            const path = pathYawAt(r.dist);
             const face = r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0;
+            const re = r.mesh ? new THREE.Euler().setFromQuaternion(r.mesh.quaternion, "YXZ") : null;
             return {
-              yaw: r.mesh ? r.mesh.rotation.y : 0,
+              yaw: re ? re.y : 0,
               face: face,
               dist: r.dist,
-              road: -py,
-              path: py,
+              road: -path,
+              path: path,
             };
           }),
           nitroCharges: nitroCharges,
