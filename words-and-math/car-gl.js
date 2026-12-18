@@ -988,18 +988,170 @@
     return { w: Math.max(1, size.x), h: Math.max(1, size.y) };
   }
 
+  function makeSkyBackground() {
+    const c = document.createElement("canvas");
+    c.width = 8;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, "#2f7ec8");
+    g.addColorStop(0.28, "#5aa8e4");
+    g.addColorStop(0.55, "#8ec8ef");
+    g.addColorStop(0.78, "#c5e3f7");
+    g.addColorStop(1, "#eaf5fc");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 8, 256);
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeSun() {
+    const g = new THREE.Group();
+    const core = new THREE.Mesh(
+      new THREE.SphereGeometry(1.6, 18, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfff06a, fog: false, depthTest: false })
+    );
+    g.add(core);
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(2.8, 18, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xffc94a,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+      })
+    );
+    g.add(glow);
+    const halo = new THREE.Mesh(
+      new THREE.SphereGeometry(4.4, 18, 18),
+      new THREE.MeshBasicMaterial({
+        color: 0xffe08a,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+      })
+    );
+    g.add(halo);
+    g.renderOrder = -2;
+    return g;
+  }
+
+  function makeCloud() {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+      depthTest: false,
+      fog: false,
+    });
+    [
+      [0, 0, 0, 0.85],
+      [0.9, 0.08, 0.12, 0.7],
+      [-0.85, 0.05, -0.1, 0.65],
+      [0.2, 0.35, 0.05, 0.55],
+      [-0.35, 0.28, 0.15, 0.48],
+      [0.55, -0.05, -0.2, 0.42],
+    ].forEach(function (p) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(p[3], 10, 10), mat);
+      m.position.set(p[0], p[1], p[2]);
+      g.add(m);
+    });
+    g.renderOrder = -1;
+    return g;
+  }
+
+  function attachSkyToCamera(camera) {
+    // Keep sun + clouds in camera space so they always sit in the sky band
+    const rig = new THREE.Group();
+    camera.add(rig);
+    const sun = makeSun();
+    sun.position.set(6.8, 5.2, -16);
+    rig.add(sun);
+    const cloudSlots = [
+      [-5.5, 3.4, -12, 1.5],
+      [3.0, 2.8, -10, 1.2],
+      [-2.4, 4.0, -16, 1.7],
+      [5.5, 3.1, -19, 1.4],
+      [-7.2, 2.6, -15, 1.15],
+      [0.6, 4.3, -21, 1.9],
+      [-4.0, 3.0, -22, 1.3],
+    ];
+    const drifting = [];
+    cloudSlots.forEach(function (s) {
+      const cloud = makeCloud();
+      cloud.position.set(s[0], s[1], s[2]);
+      cloud.scale.setScalar(s[3]);
+      cloud.userData.baseX = s[0];
+      cloud.userData.drift = 0.35 + Math.abs(s[0]) * 0.02;
+      rig.add(cloud);
+      drifting.push(cloud);
+    });
+    return { rig: rig, sun: sun, clouds: drifting };
+  }
+
+  function addSkyAndWeather(scene, camera) {
+    scene.background = makeSkyBackground();
+    const sunLight = new THREE.DirectionalLight(0xfff0c8, 0.65);
+    sunLight.position.set(20, 30, 10);
+    scene.add(sunLight);
+    return attachSkyToCamera(camera);
+  }
+
+  function screenAngle() {
+    try {
+      if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+    } catch (e) {}
+    return typeof window.orientation === "number" ? window.orientation : 0;
+  }
+
+  function tiltFromOrientation(e) {
+    // Portrait: gamma = left/right. Landscape: use beta (signed by angle).
+    const angle = screenAngle();
+    let raw = e.gamma;
+    if (angle === 90) raw = e.beta;
+    else if (angle === -90 || angle === 270) raw = -(e.beta || 0);
+    else if (angle === 180) raw = -(e.gamma || 0);
+    if (raw == null || Number.isNaN(raw)) return 0;
+    const dead = 5;
+    if (Math.abs(raw) < dead) return 0;
+    return Math.max(-1, Math.min(1, (raw - Math.sign(raw) * dead) / 26));
+  }
+
+  function requestMotionPermission() {
+    try {
+      if (
+        typeof DeviceOrientationEvent !== "undefined" &&
+        typeof DeviceOrientationEvent.requestPermission === "function"
+      ) {
+        return DeviceOrientationEvent.requestPermission()
+          .then(function (state) { return state === "granted"; })
+          .catch(function () { return false; });
+      }
+    } catch (e) {}
+    return Promise.resolve(true);
+  }
+
   function startRace(canvas, car, onDone) {
     const simple = preferSimpleRaceGfx();
     const renderer = makeRenderer(canvas, { simple: simple });
     renderer.toneMappingExposure = simple ? 1.05 : 0.88;
     const scene = new THREE.Scene();
-    // Never use HDRI as race background — on iOS that alone looks like empty fog/ocean
-    scene.background = new THREE.Color(0x87c4e8);
-    scene.fog = new THREE.Fog(0x87c4e8, 48, 130);
-    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 160);
+    // Gradient sky texture — never use HDRI as race background on iOS
+    scene.fog = new THREE.Fog(0xb7d8ee, 60, 150);
+    const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 220);
     addLights(scene);
     if (!simple) applyStudio(renderer, scene, false);
     let composer = null;
+    // Camera must be in the scene for camera-space sun/clouds to render
+    scene.add(camera);
+    const skyFx = addSkyAndWeather(scene, camera);
 
     let finishAt = 160;
     try {
@@ -1129,6 +1281,8 @@
     let running = true;
     let gameTime = 0;
     const keys = { left: false, right: false };
+    let gyroSteer = 0; // -1 .. 1 from iPad / iPhone tilt
+    let gyroActive = false;
     // units per second — ~16s lap at base for finishAt 160 (nitro ~11s); still under 2 min
     const BASE_SPEED = 10.0;
     const BOOST_SPEED = 15.0;
@@ -1136,6 +1290,13 @@
     const LANE_MAX = 2.45;
     const BOOST_SECS = 1.35;
     const SIM_DT = 1 / 30;
+
+    function onDeviceOrientation(e) {
+      const t = tiltFromOrientation(e);
+      gyroSteer = t;
+      if (Math.abs(t) > 0.02) gyroActive = true;
+    }
+    window.addEventListener("deviceorientation", onDeviceOrientation, true);
 
     function resize() {
       const size = fit(renderer, camera, canvas);
@@ -1191,10 +1352,17 @@
       });
     }
 
+    function steerInput() {
+      // Buttons / keys / touch override tilt while held
+      if (keys.left && !keys.right) return -1;
+      if (keys.right && !keys.left) return 1;
+      return gyroSteer;
+    }
+
     function step(dt) {
       if (!running || finished) return;
-      if (keys.left) x -= STEER * dt;
-      if (keys.right) x += STEER * dt;
+      const steer = steerInput();
+      x += steer * STEER * dt;
       x = Math.max(-LANE_MAX, Math.min(LANE_MAX, x));
       const boosting = boostLeft > 0;
       const spd = boosting ? BOOST_SPEED : BASE_SPEED;
@@ -1203,9 +1371,10 @@
       tryCollect();
 
       const face = player.userData.faceYaw || 0;
-      const steerYaw = (keys.left ? 0.14 : 0) + (keys.right ? -0.14 : 0);
+      const steerYaw = -steer * 0.14;
+      const roll = -steer * 0.045;
       player.position.set(x, 0, -dist);
-      player.rotation.set(0, face + steerYaw, keys.left ? 0.04 : keys.right ? -0.04 : 0);
+      player.rotation.set(0, face + steerYaw, roll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(spd * dt * 4.5); });
 
       rivals.forEach(function (r, i) {
@@ -1267,6 +1436,13 @@
       catchUp();
       camera.position.set(x * 0.28, 2.35, -dist + 7.2);
       camera.lookAt(x, 0.55, -dist - 5);
+      // Slow cloud drift in camera space (keeps sky lively without world fog washout)
+      if (skyFx && skyFx.clouds) {
+        const t = performance.now() * 0.00015;
+        skyFx.clouds.forEach(function (c, i) {
+          c.position.x = c.userData.baseX + Math.sin(t + i) * c.userData.drift;
+        });
+      }
       try {
         if (composer) composer.render();
         else renderer.render(scene, camera);
@@ -1353,8 +1529,15 @@
           lettersGot: lettersGot,
           numbersGot: numbersGot,
           simple: simple,
+          gyroActive: gyroActive,
+          gyroSteer: gyroSteer,
           size: canvasSize(renderer),
         };
+      },
+      setGyroSteer: function (v) {
+        // Test hook / desktop fallback
+        gyroSteer = Math.max(-1, Math.min(1, Number(v) || 0));
+        if (Math.abs(gyroSteer) > 0.02) gyroActive = true;
       },
       stop: function () {
         running = false;
@@ -1362,6 +1545,7 @@
         if (simTimer) clearInterval(simTimer);
         window.removeEventListener("resize", resize);
         window.removeEventListener("orientationchange", resize);
+        window.removeEventListener("deviceorientation", onDeviceOrientation, true);
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
         canvas.removeEventListener("pointerdown", onCanvasPointerDown);
@@ -1443,6 +1627,7 @@
     available: function () { return typeof THREE !== "undefined"; },
     createViewer: createViewer,
     startRace: startRace,
+    requestMotionPermission: requestMotionPermission,
     thumb: thumb,
     paintThumbs: paintThumbs,
   };

@@ -1733,6 +1733,14 @@ button {
   font-size: 0.85rem;
 }
 
+.race-tilt-hint {
+  width: 100%;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  opacity: 0.9;
+}
+
 .race-lobby,
 .race-stage {
   flex: 1 1 auto;

@@ -440,13 +440,23 @@
     });
   }
 
+  function requestRaceGyro() {
+    // Must run inside the Start-button click (iOS Safari permission gate)
+    if (window.WMCarGL && typeof window.WMCarGL.requestMotionPermission === "function") {
+      return window.WMCarGL.requestMotionPermission();
+    }
+    return Promise.resolve(true);
+  }
+
   function bindStartRaceButton(btn) {
     let taps = 0;
     let tapTimer = 0;
     btn.addEventListener("click", function () {
       const canStart = state.practiceRace || state.progress.nitros >= Cars.NITRO_FOR_RACE;
       if (canStart && ownedCarObjects().length) {
-        beginRace();
+        requestRaceGyro().finally(function () {
+          beginRace();
+        });
         return;
       }
       taps += 1;
@@ -502,7 +512,7 @@
       els.startRaceBtn.disabled = false;
     } else {
       els.raceGate.textContent = state.practiceRace
-        ? "Practice race. Collect letters, numbers, and nitro on the track!"
+        ? "Practice race. Tilt the iPad to steer. Collect letters, numbers, and nitro!"
         : "Collect letters, numbers, and nitro. Pick a car, then start.";
       els.startRaceBtn.disabled = false;
     }
@@ -580,7 +590,7 @@
         }
       });
     });
-    speak("Race! Steer left and right. Grab letters, numbers, and nitro.");
+    speak("Race! Tilt your iPad to steer, or use the arrows. Grab letters, numbers, and nitro.");
   }
 
   function renderLevels() {
