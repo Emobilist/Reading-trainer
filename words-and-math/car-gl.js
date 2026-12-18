@@ -1223,34 +1223,83 @@
 
   function screenAngle() {
     try {
-      if (screen.orientation && typeof screen.orientation.angle === "number") return screen.orientation.angle;
+      if (screen.orientation && typeof screen.orientation.angle === "number") {
+        return normalizeScreenAngle(screen.orientation.angle);
+      }
     } catch (e) {}
-    return typeof window.orientation === "number" ? window.orientation : 0;
+    return normalizeScreenAngle(typeof window.orientation === "number" ? window.orientation : 0);
   }
 
-  function tiltFromOrientation(e) {
-    // Portrait: gamma = left/right. Landscape: use beta (signed by angle).
+  function normalizeScreenAngle(a) {
+    // Canonical: 0 | 90 | 180 | -90 (270 → -90)
+    let x = Number(a) || 0;
+    x = ((x % 360) + 360) % 360;
+    if (x === 270) return -90;
+    if (x === 0 || x === 90 || x === 180) return x;
+    // Snap near-misses from some WebViews
+    if (x > 315 || x < 45) return 0;
+    if (x < 135) return 90;
+    if (x < 225) return 180;
+    return -90;
+  }
+
+  function rawTiltDegrees(e) {
+    // Screen-relative left/right tilt in degrees (deviceorientation).
+    // Portrait: gamma. Landscape: beta with sign flip for the mirrored side.
+    if (!e) return null;
     const angle = screenAngle();
-    let raw = e.gamma;
-    if (angle === 90) raw = e.beta;
-    else if (angle === -90 || angle === 270) raw = -(e.beta || 0);
-    else if (angle === 180) raw = -(e.gamma || 0);
-    if (raw == null || Number.isNaN(raw)) return 0;
-    const dead = 5;
-    if (Math.abs(raw) < dead) return 0;
-    return Math.max(-1, Math.min(1, (raw - Math.sign(raw) * dead) / 26));
+    let raw = null;
+    if (angle === 0) raw = e.gamma;
+    else if (angle === 180) raw = e.gamma == null ? null : -e.gamma;
+    else if (angle === 90) raw = e.beta;
+    else raw = e.beta == null ? null : -e.beta; // -90
+    if (raw == null || Number.isNaN(raw)) return null;
+    return raw;
+  }
+
+  function rawTiltFromGravity(g) {
+    // accelerationIncludingGravity → screen-relative left/right (m/s²)
+    if (!g) return null;
+    const angle = screenAngle();
+    let lr = null;
+    if (angle === 0) lr = g.x;
+    else if (angle === 180) lr = g.x == null ? null : -g.x;
+    else if (angle === 90) lr = g.y;
+    else lr = g.y == null ? null : -g.y;
+    if (lr == null || Number.isNaN(lr)) return null;
+    // Map ~±5 m/s² into a degree-like range so the same deadzone math works
+    return lr * 6.5;
+  }
+
+  function steerFromDelta(delta, dead, span) {
+    if (delta == null || Number.isNaN(delta)) return 0;
+    const d = Number(dead) || 4;
+    const s = Number(span) || 28;
+    if (Math.abs(delta) < d) return 0;
+    return Math.max(-1, Math.min(1, (delta - Math.sign(delta) * d) / s));
   }
 
   function requestMotionPermission() {
     try {
+      const reqs = [];
       if (
         typeof DeviceOrientationEvent !== "undefined" &&
         typeof DeviceOrientationEvent.requestPermission === "function"
       ) {
-        return DeviceOrientationEvent.requestPermission()
-          .then(function (state) { return state === "granted"; })
-          .catch(function () { return false; });
+        reqs.push(DeviceOrientationEvent.requestPermission());
       }
+      if (
+        typeof DeviceMotionEvent !== "undefined" &&
+        typeof DeviceMotionEvent.requestPermission === "function"
+      ) {
+        reqs.push(DeviceMotionEvent.requestPermission());
+      }
+      if (!reqs.length) return Promise.resolve(true);
+      return Promise.all(reqs)
+        .then(function (states) {
+          return states.some(function (s) { return s === "granted"; });
+        })
+        .catch(function () { return false; });
     } catch (e) {}
     return Promise.resolve(true);
   }
@@ -1404,6 +1453,10 @@
     const keys = { left: false, right: false };
     let gyroSteer = 0; // -1 .. 1 from iPad / iPhone tilt
     let gyroActive = false;
+    let tiltCenter = null; // relative zero — reset on rotate so hold-still doesn't yank
+    let tiltAngle = screenAngle();
+    let recalibUntil = 0;
+    let preferMotionTilt = false; // once gravity works, ignore orientation (different units)
     // Per-car speeds: newer unlocks (higher tier) are faster — race stays under 2 min
     const BASE_SPEED = raceSpeeds.base;
     const BOOST_SPEED = raceSpeeds.boost;
@@ -1412,16 +1465,70 @@
     const BOOST_SECS = 1.35;
     const SIM_DT = 1 / 30;
 
+    function resetTiltCalibration() {
+      tiltCenter = null;
+      gyroSteer = 0;
+      tiltAngle = screenAngle();
+      recalibUntil = performance.now() + 450;
+    }
+
+    function applyTiltRaw(raw) {
+      if (raw == null || Number.isNaN(raw)) return;
+      const now = performance.now();
+      const angle = screenAngle();
+      // Orientation flipped mid-race: old absolute axis reads as a stuck steer
+      if (angle !== tiltAngle) {
+        tiltAngle = angle;
+        tiltCenter = null;
+        gyroSteer = 0;
+        recalibUntil = now + 450;
+      }
+      // After rotate (or first sample), treat current hold as neutral
+      if (tiltCenter == null || now < recalibUntil) {
+        tiltCenter = raw;
+        gyroSteer = 0;
+        return;
+      }
+      const delta = raw - tiltCenter;
+      // Slow center drift while nearly still (grip settles without yanking)
+      if (Math.abs(delta) < 3.5) {
+        tiltCenter = tiltCenter * 0.97 + raw * 0.03;
+      }
+      const t = steerFromDelta(delta, 4.5, 28);
+      gyroSteer = gyroSteer * 0.4 + t * 0.6;
+      if (Math.abs(gyroSteer) < 0.015) gyroSteer = 0;
+      if (Math.abs(gyroSteer) > 0.02) gyroActive = true;
+    }
+
     function onDeviceOrientation(e) {
-      const t = tiltFromOrientation(e);
-      gyroSteer = t;
-      if (Math.abs(t) > 0.02) gyroActive = true;
+      if (preferMotionTilt) return;
+      applyTiltRaw(rawTiltDegrees(e));
+    }
+    function onDeviceMotion(e) {
+      // Prefer gravity when present — more stable across portrait/landscape on iPadOS
+      if (!e || !e.accelerationIncludingGravity) return;
+      const raw = rawTiltFromGravity(e.accelerationIncludingGravity);
+      if (raw == null) return;
+      if (!preferMotionTilt) {
+        preferMotionTilt = true;
+        tiltCenter = null; // re-center in gravity units
+        recalibUntil = performance.now() + 200;
+      }
+      applyTiltRaw(raw);
     }
     window.addEventListener("deviceorientation", onDeviceOrientation, true);
+    window.addEventListener("devicemotion", onDeviceMotion, true);
 
     function resize() {
       const size = fit(renderer, camera, canvas);
       if (composer) composer.setSize(size.w, size.h);
+    }
+    function onOrientationChange() {
+      resetTiltCalibration();
+      // Safari often reports the new angle a tick later
+      setTimeout(resetTiltCalibration, 120);
+      setTimeout(resize, 80);
+      resize();
     }
     resize();
     composer = simple ? null : makeBloom(renderer, scene, camera, road);
@@ -1437,7 +1544,14 @@
     const startedAt = performance.now();
     if (!simple) addGlowLights(player);
     window.addEventListener("resize", resize);
-    window.addEventListener("orientationchange", resize);
+    window.addEventListener("orientationchange", onOrientationChange);
+    let screenOriHandler = null;
+    try {
+      if (screen.orientation && typeof screen.orientation.addEventListener === "function") {
+        screenOriHandler = onOrientationChange;
+        screen.orientation.addEventListener("change", screenOriHandler);
+      }
+    } catch (e) {}
 
     function updateHud() {
       const clock = document.getElementById("raceClock");
@@ -1652,6 +1766,8 @@
           simple: simple,
           gyroActive: gyroActive,
           gyroSteer: gyroSteer,
+          tiltCenter: tiltCenter,
+          tiltAngle: tiltAngle,
           baseSpeed: BASE_SPEED,
           boostSpeed: BOOST_SPEED,
           vmax: raceSpeeds.vmax,
@@ -1660,17 +1776,26 @@
         };
       },
       setGyroSteer: function (v) {
-        // Test hook / desktop fallback
+        // Test hook / desktop fallback — bypasses relative calibration
+        tiltCenter = 0;
+        recalibUntil = 0;
         gyroSteer = Math.max(-1, Math.min(1, Number(v) || 0));
         if (Math.abs(gyroSteer) > 0.02) gyroActive = true;
       },
+      resetTiltCalibration: resetTiltCalibration,
       stop: function () {
         running = false;
         if (raf) cancelAnimationFrame(raf);
         if (simTimer) clearInterval(simTimer);
         window.removeEventListener("resize", resize);
-        window.removeEventListener("orientationchange", resize);
+        window.removeEventListener("orientationchange", onOrientationChange);
         window.removeEventListener("deviceorientation", onDeviceOrientation, true);
+        window.removeEventListener("devicemotion", onDeviceMotion, true);
+        try {
+          if (screenOriHandler && screen.orientation) {
+            screen.orientation.removeEventListener("change", screenOriHandler);
+          }
+        } catch (e) {}
         window.removeEventListener("keydown", kd);
         window.removeEventListener("keyup", ku);
         canvas.removeEventListener("pointerdown", onCanvasPointerDown);
@@ -1760,6 +1885,9 @@
     createViewer: createViewer,
     startRace: startRace,
     requestMotionPermission: requestMotionPermission,
+    screenAngle: screenAngle,
+    rawTiltDegrees: rawTiltDegrees,
+    steerFromDelta: steerFromDelta,
     thumb: thumb,
     paintThumbs: paintThumbs,
   };
