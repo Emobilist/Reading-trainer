@@ -20,9 +20,13 @@ Nach dem Start im Container Manager:
 - Kühlschrank: **http://emobilist.local:8755/fridge?hub=1**
 - Handy (Fotos, Nachrichten): **http://emobilist.local:8755/**
 
+`FAMILY_HUB_PUBLIC_HOST` auf **`auto`** lassen (Standard). Die Handy-Seite zeigt dann die Adresse, mit der du den Server gerade erreichst — keine feste `192.168…`-IP mehr, die bei jedem WLAN-Wechsel stirbt.
+
+Am Kühlschrank den **Namen** `emobilist.local` anheften, nicht die Zahlen-IP. Zusätzlich am Router eine **DHCP-Reservierung** für die NAS setzen.
+
 Nicht `localhost`, nicht die Mac-IP, nicht `emobilist.synology.me` (das ist die öffentliche WAN-Adresse — Fotos nicht ins Internet legen).
 
-Löst der Family-Hub-Browser `emobilist.local` nicht auf: DSM → Systemsteuerung → Info-Center → Netzwerk → LAN-IP, dann `http://<LAN-IP>:8755/fridge?hub=1`.
+Löst der Family-Hub-Browser `emobilist.local` nicht auf: DSM → Systemsteuerung → Info-Center → Netzwerk → LAN-IP, dann `http://<LAN-IP>:8755/fridge?hub=1`. Danach wieder auf den Namen umstellen, sobald `.local` geht.
 
 ## Auf der Synology hosten
 

@@ -31,16 +31,45 @@
     return window.location.origin + "/fridge?hub=1";
   }
 
-  api("/api/info").then(function (info) {
-    if (info.fridge_url) {
-      document.getElementById("fridge-url").textContent = info.fridge_url;
+  function adminUrl() {
+    return window.location.origin + "/";
+  }
+
+  function applyLiveUrls(info) {
+    // Prefer the origin this phone actually used — survives DHCP/Wi‑Fi IP changes.
+    var liveFridge = fridgeUrl();
+    var liveAdmin = adminUrl();
+    if (info && info.host_source === "env" && info.fridge_url) {
+      liveFridge = info.fridge_url;
+      liveAdmin = info.admin_url || liveAdmin;
     }
-    if (info.admin_url) {
-      var adminEl = document.getElementById("admin-url");
-      if (adminEl) {
-        adminEl.textContent = info.admin_url;
+    document.getElementById("fridge-url").textContent = liveFridge;
+    var adminEl = document.getElementById("admin-url");
+    if (adminEl) {
+      adminEl.textContent = liveAdmin;
+    }
+    var stableEl = document.getElementById("stable-fridge-url");
+    if (stableEl) {
+      stableEl.textContent = (info && info.stable_fridge_url) || "http://emobilist.local:8755/fridge?hub=1";
+    }
+    var smbFallback = document.getElementById("smb-ip-fallback");
+    if (smbFallback) {
+      var host = window.location.hostname || "emobilist.local";
+      if (host === "localhost" || host.indexOf("127.") === 0) {
+        host = (info && info.stable_host) || "emobilist.local";
       }
+      smbFallback.textContent = "smb://" + host + "/photo/BestGrok";
     }
+    var hint = document.getElementById("host-hint");
+    if (hint && info && info.host) {
+      hint.textContent = "Aktuell erreichbar als " + info.host
+        + (info.host_source === "request" ? " (aus dieser Verbindung)" : "")
+        + ". Am Router eine DHCP-Reservierung für die NAS setzen. Am Kühlschrank am besten emobilist.local anheften.";
+    }
+  }
+
+  api("/api/info").then(function (info) {
+    applyLiveUrls(info);
     var ver = document.getElementById("app-version");
     if (ver && info.version) {
       var htmlVer = ver.getAttribute("data-html-version") || "";
@@ -55,7 +84,7 @@
       smbStatus.textContent = "BestGrok-Ordner ist noch nicht ins Docker-Volume gelegt. Roter Knopf öffnet trotzdem die Browser-Seite mit Hinweis.";
     }
   }).catch(function () {
-    document.getElementById("fridge-url").textContent = fridgeUrl();
+    applyLiveUrls(null);
   });
 
   function render(state) {
