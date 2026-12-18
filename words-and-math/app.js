@@ -536,12 +536,12 @@
       els.raceGate.textContent = "Clear a level to win your first race car.";
       els.startRaceBtn.disabled = true;
     } else if (!canRace) {
-      els.raceGate.textContent = `You need ${Cars.NITRO_FOR_RACE} nitros to race. Keep your streak going!`;
+      els.raceGate.textContent = `You need ${Cars.NITRO_FOR_RACE} nitros to race (they get spent when you start). Keep your streak going!`;
       els.startRaceBtn.disabled = false;
     } else {
       els.raceGate.textContent = state.practiceRace
         ? "Practice race. Tilt the iPad to steer. Collect letters, numbers, and nitro!"
-        : "Collect letters, numbers, and nitro. Pick a car, then start.";
+        : `Start spends ${Cars.NITRO_FOR_RACE} nitros. Pick a car, then race — earn more with 10-streaks.`;
       els.startRaceBtn.disabled = false;
     }
     els.racePick.innerHTML = cars
@@ -577,6 +577,14 @@
       openRaceLobby();
       return;
     }
+    // Real races spend nitros up front — you must earn more via streaks/levels to race again
+    let spentNitros = 0;
+    if (!state.practiceRace) {
+      state.progress.nitros = Math.max(0, state.progress.nitros - Cars.NITRO_FOR_RACE);
+      spentNitros = Cars.NITRO_FOR_RACE;
+      saveProgress();
+      updateChrome();
+    }
     state.progress.selectedCarId = car.id;
     els.raceLobby.hidden = true;
     els.raceStage.hidden = false;
@@ -595,12 +603,9 @@
           if (letters + numbers > 0) {
             state.progress.totalStars += letters + numbers;
           }
-          if (nitrosPicked > 0) {
-            state.progress.nitros += nitrosPicked;
-          }
+          // Track ⚡ pickups only refill boosts during the race — they do not refill the nitro bank
           if (result.place === 1) {
             state.progress.racesWon += 1;
-            state.progress.nitros += 1;
             grantRacePrize();
           }
           saveProgress();
@@ -609,8 +614,9 @@
           const lootBits = [];
           if (letters) lootBits.push(letters + " letters");
           if (numbers) lootBits.push(numbers + " numbers");
-          if (nitrosPicked) lootBits.push(nitrosPicked + " extra nitros");
-          speak(result.title + (lootBits.length ? ". You collected " + lootBits.join(", ") : ""));
+          if (spentNitros) lootBits.push("spent " + spentNitros + " nitros");
+          if (nitrosPicked) lootBits.push(nitrosPicked + " race boosts grabbed");
+          speak(result.title + (lootBits.length ? ". " + lootBits.join(". ") : ""));
         });
         if (state.raceHandle && state.raceHandle.resize) {
           setTimeout(function () { state.raceHandle && state.raceHandle.resize(); }, 80);
@@ -618,7 +624,11 @@
         }
       });
     });
-    speak("Race! Tilt your iPad to steer, or use the arrows. Grab letters, numbers, and nitro.");
+    speak(
+      spentNitros
+        ? "Race! " + spentNitros + " nitros spent. Tilt or use the arrows. Grab letters and numbers."
+        : "Race! Tilt your iPad to steer, or use the arrows. Grab letters, numbers, and nitro."
+    );
   }
 
   function renderLevels() {
