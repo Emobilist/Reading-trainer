@@ -1111,7 +1111,13 @@
       renderHub();
     });
     bindStartRaceButton(els.startRaceBtn);
+    function blockRaceBtnSelect(btn) {
+      // Long-press on iOS otherwise selects the label (◀ / Nitro)
+      btn.addEventListener("selectstart", (e) => e.preventDefault());
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
     function bindSteerBtn(btn, dir) {
+      blockRaceBtnSelect(btn);
       const down = (e) => {
         e.preventDefault();
         if (btn.setPointerCapture && e.pointerId != null) {
@@ -1130,6 +1136,7 @@
     }
     bindSteerBtn($("raceLeftBtn"), -1);
     bindSteerBtn($("raceRightBtn"), 1);
+    blockRaceBtnSelect($("raceBoostBtn"));
     $("raceBoostBtn").addEventListener("pointerdown", (e) => {
       e.preventDefault();
       if (state.raceHandle) state.raceHandle.pulseBoost();

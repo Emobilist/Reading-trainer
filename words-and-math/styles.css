@@ -1811,6 +1811,11 @@ button {
   min-width: 72px;
   min-height: 52px;
   font-size: 1.05rem;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
 }
 
 @media (max-width: 900px) {
