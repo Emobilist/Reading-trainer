@@ -35,27 +35,64 @@
     return h >>> 0;
   }
 
-  // Later levels unlock newer cars — each tier is faster than the last
+  // Later levels unlock newer cars — each tier is strictly better (Quartet style)
   function carTier(car) {
     const n = Number(car && car.index);
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 1;
   }
 
+  function carQuartet(car) {
+    const tier = carTier(car);
+    // Tiny flavor wobble that never breaks "newer > older" on any stat
+    const wobble = hash(String(car && car.id ? car.id : tier)) % 3;
+    const vmax = 120 + (tier - 1) * 3 + wobble; // +3/tier, wobble 0–2
+    const hp = 95 + (tier - 1) * 9 + wobble; // PS / horsepower
+    const weight = 1380 - (tier - 1) * 7 - wobble; // kg — lighter is better
+    const price = 15000 + (tier - 1) * 2800 + wobble * 150; // €
+    return {
+      tier: tier,
+      vmax: vmax,
+      hp: hp,
+      weight: weight,
+      price: price,
+    };
+  }
+
   function carVmax(car) {
-    // Kid-friendly km/h style: first car 120, then +3 per unlock
-    return 120 + (carTier(car) - 1) * 3;
+    return carQuartet(car).vmax;
+  }
+
+  function formatPrice(n) {
+    try {
+      return Number(n).toLocaleString("de-DE") + " €";
+    } catch (e) {
+      return String(n) + " €";
+    }
   }
 
   function carRaceSpeeds(car) {
-    const tier = carTier(car);
-    // Base ~9.2 → ~16.1 across 100 cars; nitro scales with it (still under 2 min)
-    const mul = 0.92 + (tier - 1) * 0.007;
+    const q = carQuartet(car);
+    // Newer cars feel clearly faster; still under 2 min for a full lap
+    const mul = 0.9 + (q.tier - 1) * 0.0085;
     return {
-      tier: tier,
-      vmax: carVmax(car),
+      tier: q.tier,
+      vmax: q.vmax,
+      hp: q.hp,
+      weight: q.weight,
+      price: q.price,
       base: 10 * mul,
-      boost: 15 * mul,
+      boost: 15.5 * mul,
     };
+  }
+
+  function attachQuartet(car) {
+    if (!car) return car;
+    const q = carQuartet(car);
+    car.vmax = q.vmax;
+    car.hp = q.hp;
+    car.weight = q.weight;
+    car.price = q.price;
+    return car;
   }
 
   function carForLevel(mode, level, index) {
@@ -75,8 +112,7 @@
       cabin: paint.cabin,
       style: style,
     };
-    car.vmax = carVmax(car);
-    return car;
+    return attachQuartet(car);
   }
 
   function carById(id, mathLevels, letterLevels) {
@@ -106,8 +142,7 @@
     if (look && look.accent) out.accent = look.accent;
     if (look && look.cabin) out.cabin = look.cabin;
     out.sticker = look && look.sticker ? look.sticker : "";
-    out.vmax = carVmax(out);
-    return out;
+    return attachQuartet(out);
   }
 
   function stickerGlyph(id) {
@@ -656,6 +691,8 @@
     carById: carById,
     carMarkup: carMarkup,
     carVmax: carVmax,
+    carQuartet: carQuartet,
+    formatPrice: formatPrice,
     carRaceSpeeds: carRaceSpeeds,
     createViewer: createViewer,
     startRace: startRace,

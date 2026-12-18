@@ -281,22 +281,45 @@
     Cars.paintThumbs(els.setzkasten);
   }
 
+  function fillCarQuartet(car) {
+    const q = Cars.carQuartet ? Cars.carQuartet(car) : {
+      vmax: car.vmax || 120,
+      hp: car.hp || 95,
+      weight: car.weight || 1380,
+      price: car.price || 15000,
+    };
+    if (els.carStatVmax) els.carStatVmax.textContent = q.vmax;
+    if (els.carStatHp) els.carStatHp.textContent = q.hp;
+    if (els.carStatWeight) els.carStatWeight.textContent = q.weight + " kg";
+    if (els.carStatPrice) {
+      els.carStatPrice.textContent = Cars.formatPrice ? Cars.formatPrice(q.price) : q.price + " €";
+    }
+    return q;
+  }
+
   function openCar3D(carId) {
     const car = lookedCar(carId);
     if (!car) return;
     state.viewingCarId = carId;
     els.car3dTitle.textContent = car.name;
-    const vmax = Cars.carVmax ? Cars.carVmax(car) : car.vmax || 120;
-    if (els.car3dVmax) {
-      els.car3dVmax.textContent = "VMAX " + vmax;
-      els.car3dVmax.hidden = false;
-    }
+    const q = fillCarQuartet(car);
     if (state.carViewer) state.carViewer.stop();
     state.carViewer = Cars.createViewer(els.car3dRoot);
     state.carViewer.show(car);
     renderCustomize();
     els.car3dOverlay.classList.add("show");
-    speak(car.name + ". V max " + vmax);
+    speak(
+      car.name +
+        ". V max " +
+        q.vmax +
+        ". " +
+        q.hp +
+        " horsepower. " +
+        q.weight +
+        " kilograms. Price " +
+        q.price +
+        " euros."
+    );
   }
 
   function closeCar3D() {
@@ -1051,7 +1074,10 @@
     els.raceDoneBtn = $("raceDoneBtn");
     els.car3dOverlay = $("car3dOverlay");
     els.car3dTitle = $("car3dTitle");
-    els.car3dVmax = $("car3dVmax");
+    els.carStatVmax = $("carStatVmax");
+    els.carStatHp = $("carStatHp");
+    els.carStatWeight = $("carStatWeight");
+    els.carStatPrice = $("carStatPrice");
     els.car3dRoot = $("car3dRoot");
     els.carCustomize = $("carCustomize");
     els.timesBoard = $("timesBoard");

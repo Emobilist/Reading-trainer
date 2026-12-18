@@ -24,7 +24,7 @@
       <header class="topbar">
         <div class="brand">
           <h1>Words & Math</h1>
-          <span class="tag" id="appVersion">Version 34</span>
+          <span class="tag" id="appVersion">Version 35</span>
         </div>
         <div class="stats">
           <button type="button" class="chip chip-btn" id="starCount" aria-label="Stars">★ 0</button>
@@ -261,7 +261,12 @@
     <div class="overlay" id="car3dOverlay" role="dialog" aria-modal="true" aria-labelledby="car3dTitle">
       <div class="modal car3d-modal">
         <h2 id="car3dTitle">Race car</h2>
-        <p class="car3d-vmax" id="car3dVmax" aria-label="Top speed">VMAX —</p>
+        <div class="car-quartet" id="carQuartet" aria-label="Auto-Quartett Werte">
+          <div class="car-quartet-row"><span>VMAX</span><strong id="carStatVmax">—</strong></div>
+          <div class="car-quartet-row"><span>PS</span><strong id="carStatHp">—</strong></div>
+          <div class="car-quartet-row"><span>Gewicht</span><strong id="carStatWeight">—</strong></div>
+          <div class="car-quartet-row"><span>Preis</span><strong id="carStatPrice">—</strong></div>
+        </div>
         <div id="car3dRoot" class="car3d-root"></div>
         <div id="carCustomize" class="car-customize"></div>
         <div class="name-row" style="justify-content: center; margin-top: 12px">
