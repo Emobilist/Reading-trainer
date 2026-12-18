@@ -158,8 +158,9 @@
     return MODEL_BY_STYLE[(car && car.style) || "coupe"] || MODEL_BY_STYLE.coupe;
   }
 
-  function faceYawFor(url) {
-    return url.indexOf("ferrari.glb") >= 0 ? 0 : Math.PI;
+  function faceYawFor(/* url */) {
+    // Axis test: race GLBs already face −Z at yaw 0 (length along Z). Do not add ±π/2.
+    return 0;
   }
 
   function getLoader() {
@@ -369,8 +370,8 @@
   }
 
   function addLights(scene) {
-    scene.add(new THREE.HemisphereLight(0xf4fbff, 0xc4a574, 0.85));
-    const key = new THREE.DirectionalLight(0xfff6e8, 1.35);
+    scene.add(new THREE.HemisphereLight(0xf4fbff, 0xc4a574, 0.55));
+    const key = new THREE.DirectionalLight(0xfff6e8, 0.95);
     key.position.set(4.5, 7, 3.2);
     key.castShadow = true;
     key.shadow.mapSize.set(1024, 1024);
@@ -419,7 +420,8 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = simple ? 1.0 : 1.05;
+    // Keep exposure modest — high ACES + HDRI was washing asphalt/grass to white
+    renderer.toneMappingExposure = simple ? 0.82 : 0.88;
     return renderer;
   }
 
@@ -898,68 +900,285 @@
     return facadeTexCache[v];
   }
 
-  // Gentle but readable S-curves along track distance s
+  // Smooth S-curves (low frequency so the ribbon stays continuous)
   function roadCenterX(s) {
-    return Math.sin(s * 0.042) * 5.2 + Math.sin(s * 0.019) * 2.4;
+    return Math.sin(s * 0.028) * 4.5 + Math.sin(s * 0.011) * 2.0;
+  }
+  function roadDxDs(s) {
+    return Math.cos(s * 0.028) * 4.5 * 0.028 + Math.cos(s * 0.011) * 2.0 * 0.011;
   }
   function roadYaw(s) {
-    const dxds = Math.cos(s * 0.042) * 5.2 * 0.042 + Math.cos(s * 0.019) * 2.4 * 0.019;
-    return Math.atan(dxds);
+    // Nose along tangent (dx, 0, -1); Three.js yaw 0 faces -Z
+    return Math.atan2(roadDxDs(s), 1);
+  }
+  function roadRight(s) {
+    const yaw = roadYaw(s);
+    return { x: Math.cos(yaw), z: Math.sin(yaw) };
   }
 
-  function makeWaterfrontBlock(variant) {
+  function makeTrackCurve(finishAt) {
+    const pts = [];
+    for (let s = -10; s <= finishAt + 36; s += 1) {
+      pts.push(new THREE.Vector3(roadCenterX(s), 0, -s));
+    }
+    return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+  }
+
+  function makeRibbonGeometry(curve, width, segs) {
+    // Continuous flat ribbon — no gaps or elbow corners
+    const positions = [];
+    const normals = [];
+    const uvs = [];
+    const indices = [];
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i <= segs; i++) {
+      const u = i / segs;
+      const p = curve.getPointAt(u);
+      const t = curve.getTangentAt(u).normalize();
+      const right = new THREE.Vector3().crossVectors(up, t).normalize();
+      if (right.lengthSq() < 0.001) right.set(1, 0, 0);
+      const half = width * 0.5;
+      const l = p.clone().addScaledVector(right, -half);
+      const r = p.clone().addScaledVector(right, half);
+      positions.push(l.x, 0.012, l.z, r.x, 0.012, r.z);
+      normals.push(0, 1, 0, 0, 1, 0);
+      uvs.push(0, u * segs * 0.35, 1, u * segs * 0.35);
+      if (i < segs) {
+        const a = i * 2;
+        // CCW when viewed from +Y so FrontSide faces the sky (visible from chase cam)
+        indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    // Keep authored +Y normals — computeVertexNormals() was flipping the ribbon invisible
+    return geo;
+  }
+
+  let photoFacadeMaps = null; // filled async from Venice HDR
+
+  function bakePhotoFacades(renderer, hdrTex, count) {
+    if (!renderer || !hdrTex || photoFacadeMaps) {
+      return Promise.resolve(photoFacadeMaps || []);
+    }
+    return new Promise(function (resolve) {
+      try {
+        hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+        const w = 1024;
+        const h = 640;
+        const rt = new THREE.WebGLRenderTarget(w, h, {
+          format: THREE.RGBAFormat,
+          type: THREE.UnsignedByteType,
+        });
+        const sc = new THREE.Scene();
+        sc.background = hdrTex;
+        const cam = new THREE.PerspectiveCamera(28, w / h, 0.05, 50);
+        cam.position.set(0, 0.0, 0);
+        const maps = [];
+        const prev = renderer.getRenderTarget();
+        for (let i = 0; i < count; i++) {
+          // Aim at Venice building bands around the horizon (tight FOV)
+          const yaw = 0.35 + i * 0.48 + (i % 3) * 0.12;
+          cam.rotation.set(0.08, yaw, 0, "YXZ");
+          renderer.setRenderTarget(rt);
+          renderer.render(sc, cam);
+          const buf = new Uint8Array(w * h * 4);
+          renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext("2d");
+          const img = ctx.createImageData(w, h);
+          // WebGL is bottom-up — flip Y into a temp canvas, then crop the building band
+          for (let y = 0; y < h; y++) {
+            const src = (h - 1 - y) * w * 4;
+            const dst = y * w * 4;
+            img.data.set(buf.subarray(src, src + w * 4), dst);
+          }
+          ctx.putImageData(img, 0, 0);
+          // Crop sky (top ~18%) and canal water (bottom ~28%) — keep facade band only
+          const crop = document.createElement("canvas");
+          crop.width = w;
+          crop.height = Math.floor(h * 0.54);
+          const cctx = crop.getContext("2d");
+          cctx.drawImage(c, 0, Math.floor(h * 0.18), w, crop.height, 0, 0, w, crop.height);
+          cctx.globalCompositeOperation = "source-atop";
+          cctx.fillStyle = "rgba(36, 26, 16, 0.1)";
+          cctx.fillRect(0, 0, crop.width, crop.height);
+          cctx.globalCompositeOperation = "overlay";
+          cctx.fillStyle = "rgba(255, 232, 200, 0.14)";
+          cctx.fillRect(0, 0, crop.width, crop.height);
+          cctx.globalCompositeOperation = "source-over";
+          const tex = new THREE.CanvasTexture(crop);
+          tex.needsUpdate = true;
+          tex.encoding = THREE.sRGBEncoding;
+          tex.minFilter = THREE.LinearMipmapLinearFilter;
+          tex.magFilter = THREE.LinearFilter;
+          tex.generateMipmaps = true;
+          maps.push(tex);
+        }
+        renderer.setRenderTarget(prev);
+        rt.dispose();
+        photoFacadeMaps = maps;
+        resolve(maps);
+      } catch (e) {
+        resolve([]);
+      }
+    });
+  }
+
+  function makeSideFacadeMap(photoMap, variant) {
+    // Darker / shifted crop so sides don't look like bare beige boxes
+    const src = photoMap && photoMap.image ? photoMap.image : null;
+    const c = document.createElement("canvas");
+    c.width = 512;
+    c.height = 512;
+    const ctx = c.getContext("2d");
+    if (src) {
+      ctx.drawImage(src, 40, 0, Math.max(1, src.width - 80), src.height, 0, 0, 512, 512);
+      ctx.globalCompositeOperation = "multiply";
+      ctx.fillStyle = "rgba(90, 70, 55, 0.55)";
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.globalCompositeOperation = "source-over";
+    } else {
+      ctx.fillStyle = ["#8a7060", "#9a8070", "#7a6050", "#6a5848", "#8a6850"][variant % 5];
+      ctx.fillRect(0, 0, 512, 512);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.needsUpdate = true;
+    tex.encoding = THREE.sRGBEncoding;
+    return tex;
+  }
+
+  function makeRoofMap(variant) {
+    const c = document.createElement("canvas");
+    c.width = 256;
+    c.height = 256;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = ["#6a4030", "#5a3828", "#7a4838", "#4a3020", "#6a4434"][variant % 5];
+    ctx.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 8) {
+      ctx.fillStyle = y % 16 === 0 ? "rgba(0,0,0,0.18)" : "rgba(255,200,160,0.06)";
+      ctx.fillRect(0, y, 256, 4);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 3);
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function makeWaterfrontBlock(variant, photoMap) {
     const g = new THREE.Group();
-    const w = 6.2 + (variant % 3) * 0.7;
-    const h = 5.4 + (variant % 4) * 0.65;
+    const w = 7.2 + (variant % 3) * 0.9;
+    const h = 6.2 + (variant % 4) * 0.85;
+    const d = 3.4 + (variant % 2) * 0.6;
     g.userData.halfW = w * 0.5;
-    const face = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({
-        map: facadeTexture(variant),
-        roughness: 0.65,
-        metalness: 0.12,
-        side: THREE.DoubleSide,
-      })
-    );
-    face.position.y = h * 0.42;
+    const frontMap = photoMap || facadeTexture(variant);
+    const sideMap = makeSideFacadeMap(frontMap, variant);
+    const frontMat = new THREE.MeshLambertMaterial({
+      map: frontMap,
+      color: 0xffffff,
+    });
+    const sideMat = new THREE.MeshLambertMaterial({
+      map: sideMap,
+      color: 0xddd0c4,
+    });
+    const roofMat = new THREE.MeshLambertMaterial({
+      map: makeRoofMap(variant),
+      color: 0xffffff,
+    });
+    // Box materials: +x, -x, +y, -y, +z, -z  (street face is +z)
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [
+      sideMat, sideMat, roofMat, sideMat, frontMat, sideMat,
+    ]);
+    body.position.y = h * 0.5;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    body.userData.facade = true;
+    g.add(body);
+    // Extra crisp street plane so the photo stays sharp at race distance
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.99, h * 0.97), frontMat.clone());
+    face.position.set(0, h * 0.5, d * 0.5 + 0.03);
     face.castShadow = true;
-    face.receiveShadow = true;
+    face.userData.facade = true;
     g.add(face);
-    const depth = new THREE.Mesh(
-      new THREE.BoxGeometry(w * 0.95, h * 0.9, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0x7a6555, roughness: 0.82, metalness: 0.06 })
+    const roof = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 1.06, 0.32, d * 1.08),
+      roofMat
     );
-    depth.position.set(0, h * 0.38, -0.9);
-    depth.castShadow = true;
-    g.add(depth);
+    roof.position.y = h + 0.1;
+    roof.castShadow = true;
+    g.add(roof);
+    // Cornice lip for depth
+    const cornice = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 1.02, 0.18, 0.35),
+      new THREE.MeshStandardMaterial({ color: 0xc8b090, roughness: 0.65, metalness: 0.12 })
+    );
+    cornice.position.set(0, h - 0.15, d * 0.5 + 0.12);
+    g.add(cornice);
     return g;
   }
 
-  function addRoadsideScenery(scene, finishAt) {
-    // Keep a clear grass strip between rails (~±4.2) and town walls
+  function addRoadsideScenery(scene, finishAt, photoMaps) {
     const RAIL = 4.2;
-    const GRASS_STRIP = 4.2;
+    const GRASS_STRIP = 3.6;
     let block = 0;
-    for (let z = 2; z < finishAt + 16; z += 9) {
+    // Grass verge ribbons between rails and townhouses
+    function lateralCurveLocal(offset) {
+      const pts = [];
+      for (let s = -8; s <= finishAt + 30; s += 2) {
+        const r = roadRight(s);
+        pts.push(new THREE.Vector3(
+          roadCenterX(s) + r.x * offset,
+          0,
+          -s + r.z * offset
+        ));
+      }
+      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
+    }
+    const grassMat = new THREE.MeshLambertMaterial({ color: 0x2f6b34 });
+    [-1, 1].forEach(function (side) {
+      const mid = (RAIL + GRASS_STRIP * 0.55) * side;
+      // Approximate: build ribbon at average lateral (sign handled by side)
+      const verge = new THREE.Mesh(
+        makeRibbonGeometry(lateralCurveLocal(Math.abs(mid) * (side > 0 ? 1 : -1)), GRASS_STRIP * 0.95, Math.max(60, Math.floor(finishAt / 2))),
+        grassMat
+      );
+      verge.position.y = 0.004;
+      verge.receiveShadow = true;
+      scene.add(verge);
+    });
+    for (let z = 3; z < finishAt + 18; z += 7.2) {
       const cx = roadCenterX(z);
       const yaw = roadYaw(z);
+      const right = roadRight(z);
       [-1, 1].forEach(function (side, si) {
-        const town = makeWaterfrontBlock(block + si);
-        // Facades face the street (±90°); width runs along the road, so only
-        // a thin face sits at this X — keep it past rail + grass strip.
-        const outward = RAIL + GRASS_STRIP + 0.35;
-        town.position.set(cx + side * outward, 0, -z - si * 1.5);
-        town.rotation.y = yaw + (side > 0 ? -Math.PI / 2 + 0.06 : Math.PI / 2 - 0.06);
+        const map = photoMaps && photoMaps.length
+          ? photoMaps[(block + si) % photoMaps.length]
+          : null;
+        const town = makeWaterfrontBlock(block + si, map);
+        const depthToward = 1.9;
+        const distOut = RAIL + GRASS_STRIP + depthToward;
+        town.position.set(cx + side * right.x * distOut, 0, -z + side * right.z * distOut);
+        town.rotation.y = yaw + (side > 0 ? -Math.PI / 2 : Math.PI / 2);
         scene.add(town);
       });
       block += 1;
     }
-    // A few trees on the grass strip (between rail and buildings)
-    for (let z = 12; z < finishAt + 8; z += 28) {
-      const side = Math.floor(z / 28) % 2 === 0 ? 1 : -1;
+    for (let z = 14; z < finishAt + 8; z += 30) {
+      const side = Math.floor(z / 30) % 2 === 0 ? 1 : -1;
       const tree = makeTree();
-      tree.position.set(roadCenterX(z) + side * (RAIL + 1.35), 0, -z);
-      tree.scale.setScalar(1.15);
+      const r = roadRight(z);
+      tree.position.set(
+        roadCenterX(z) + side * r.x * (RAIL + 1.5),
+        0,
+        -z + side * r.z * (RAIL + 1.5)
+      );
+      tree.scale.setScalar(1.2);
       scene.add(tree);
     }
   }
@@ -986,7 +1205,8 @@
       }
       mesh.userData.trackS = z;
       mesh.userData.laneX = laneX;
-      mesh.position.set(roadCenterX(z) + laneX, 1.15, -z);
+      const r = roadRight(z);
+      mesh.position.set(roadCenterX(z) + r.x * laneX, 1.15, -z + r.z * laneX);
       scene.add(mesh);
       pickups.push(mesh);
       idx += 1;
@@ -1186,11 +1406,11 @@
     rig.add(sun);
     // Fewer, larger clouds so each cumulus silhouette stays readable
     const cloudSlots = [
-      [-6.8, 3.8, -16, 0, 9.2, 3.1],
-      [4.6, 3.2, -14, 1, 7.6, 2.6],
-      [-1.2, 4.6, -22, 2, 10.5, 3.4],
-      [7.0, 3.6, -26, 0, 8.2, 2.7],
-      [-8.4, 2.9, -30, 1, 7.0, 2.4],
+      [-6.8, 5.4, -18, 0, 9.2, 3.1],
+      [4.6, 5.0, -16, 1, 7.6, 2.6],
+      [-1.2, 6.2, -24, 2, 10.5, 3.4],
+      [7.0, 5.5, -28, 0, 8.2, 2.7],
+      [-8.4, 4.8, -32, 1, 7.0, 2.4],
     ];
     const drifting = [];
     cloudSlots.forEach(function (s) {
@@ -1216,7 +1436,7 @@
 
   function addSkyAndWeather(scene, camera, finishAt) {
     scene.background = makeSkyBackground();
-    const sunLight = new THREE.DirectionalLight(0xfff0c8, 0.65);
+    const sunLight = new THREE.DirectionalLight(0xfff0c8, 0.4);
     sunLight.position.set(20, 30, 10);
     scene.add(sunLight);
     const skyFx = attachSkyToCamera(camera);
@@ -1331,84 +1551,81 @@
     const skyFx = addSkyAndWeather(scene, camera, finishAt);
     const trackLen = finishAt + 40;
     const ROAD_W = 7.4;
-    const SEG = 3.5;
+    const trackCurve = makeTrackCurve(finishAt);
+    const roadSegs = Math.max(120, Math.floor((finishAt + 46) / 0.75));
 
     const grass = new THREE.Mesh(
       new THREE.PlaneGeometry(110, trackLen + 40),
-      new THREE.MeshStandardMaterial({ color: 0x5a8f5e, roughness: 0.88, metalness: 0.02 })
+      new THREE.MeshLambertMaterial({ color: 0x3f7a42 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.z = -finishAt * 0.5;
     grass.receiveShadow = true;
     scene.add(grass);
 
-    const roadMat = new THREE.MeshStandardMaterial({
+    // Unlit / low-env materials so asphalt stays charcoal (HDRI was bleaching Standard mats)
+    const roadMat = new THREE.MeshLambertMaterial({
       map: asphaltTexture(),
-      color: 0xa8b0b8,
-      roughness: 0.14,
-      metalness: 0.55,
-      envMapIntensity: 1.15,
+      color: 0x3a424c,
+      emissive: 0x12161c,
+      emissiveIntensity: 0.22,
+      side: THREE.DoubleSide,
     });
-    const edgeMat = new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.55 });
-    const dashMat = new THREE.MeshStandardMaterial({ color: 0xf2d36b, roughness: 0.5 });
-    const railMat = new THREE.MeshStandardMaterial({ color: 0xb7c0c8, metalness: 0.75, roughness: 0.32 });
-    let road = null; // first segment for bloom/SSR select
+    const edgeMat = new THREE.MeshLambertMaterial({ color: 0xf2eee2, side: THREE.DoubleSide });
+    const dashMat = new THREE.MeshLambertMaterial({ color: 0xe6c24a, side: THREE.DoubleSide });
+    const railMat = new THREE.MeshLambertMaterial({ color: 0x4a5560, side: THREE.DoubleSide });
 
-    function placeOnTrack(mesh, s, y, lateral) {
-      const cx = roadCenterX(s);
-      const yaw = roadYaw(s);
-      const lat = lateral || 0;
-      mesh.rotation.order = "YXZ";
-      mesh.rotation.y = yaw;
-      mesh.rotation.x = -Math.PI / 2;
-      // right = (cos(yaw), sin(yaw)) in XZ relative to forward (-Z rotated by yaw)
-      mesh.position.set(cx + Math.cos(yaw) * lat, y, -s + Math.sin(yaw) * lat);
-      scene.add(mesh);
+    // One continuous ribbon — no segment gaps / elbow corners
+    const road = new THREE.Mesh(makeRibbonGeometry(trackCurve, ROAD_W, roadSegs), roadMat);
+    road.receiveShadow = true;
+    scene.add(road);
+
+    function lateralCurve(offset) {
+      const pts = [];
+      for (let s = -10; s <= finishAt + 36; s += 1) {
+        const r = roadRight(s);
+        pts.push(new THREE.Vector3(
+          roadCenterX(s) + r.x * offset,
+          0,
+          -s + r.z * offset
+        ));
+      }
+      return new THREE.CatmullRomCurve3(pts, false, "catmullrom", 0.15);
     }
-
-    for (let s = -6; s < finishAt + 24; s += SEG) {
-      const mid = s + SEG * 0.5;
-      const seg = new THREE.Mesh(new THREE.PlaneGeometry(ROAD_W, SEG + 0.2), roadMat);
-      seg.receiveShadow = true;
-      placeOnTrack(seg, mid, 0.01, 0);
-      if (!road) road = seg;
-
-      [-3.35, 3.35].forEach(function (lat) {
-        const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.12, SEG + 0.2), edgeMat);
-        placeOnTrack(edge, mid, 0.025, lat);
-      });
-
-      [-4.15, 4.15].forEach(function (lat) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, SEG + 0.15), railMat);
-        const cx = roadCenterX(mid);
-        const yaw = roadYaw(mid);
-        rail.rotation.y = yaw;
-        rail.position.set(cx + Math.cos(yaw) * lat, 0.62, -mid + Math.sin(yaw) * lat);
+    [-3.4, 3.4].forEach(function (lat) {
+      const edge = new THREE.Mesh(makeRibbonGeometry(lateralCurve(lat), 0.14, roadSegs), edgeMat);
+      edge.position.y = 0.008;
+      scene.add(edge);
+    });
+    // Continuous metal rail ribbons (not broken boxes)
+    [-4.15, 4.15].forEach(function (lat) {
+      // Two continuous rail ribbons (top + mid) so edges read as metal barriers
+      [0.42, 0.68].forEach(function (railY) {
+        const railGeo = makeRibbonGeometry(lateralCurve(lat), 0.16, roadSegs);
+        const pos = railGeo.attributes.position;
+        for (let i = 0; i < pos.count; i++) pos.setY(i, railY);
+        pos.needsUpdate = true;
+        const rail = new THREE.Mesh(railGeo, railMat);
         rail.castShadow = true;
         scene.add(rail);
       });
-    }
+      for (let s = 0; s < finishAt + 10; s += 2.8) {
+        const r = roadRight(s);
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.78, 0.1), railMat);
+        post.position.set(roadCenterX(s) + r.x * lat, 0.39, -s + r.z * lat);
+        post.castShadow = true;
+        scene.add(post);
+      }
+    });
 
     for (let s = 0; s < finishAt + 10; s += 5.2) {
       const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.1), dashMat);
-      const cx = roadCenterX(s);
       const yaw = roadYaw(s);
       dash.rotation.order = "YXZ";
       dash.rotation.y = yaw;
       dash.rotation.x = -Math.PI / 2;
-      dash.position.set(cx, 0.03, -s);
+      dash.position.set(roadCenterX(s), 0.03, -s);
       scene.add(dash);
-    }
-
-    for (let s = 0; s < finishAt + 10; s += 5.5) {
-      const cx = roadCenterX(s);
-      const yaw = roadYaw(s);
-      [-4.15, 4.15].forEach(function (lat) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.7, 0.08), railMat);
-        post.position.set(cx + Math.cos(yaw) * lat, 0.35, -s + Math.sin(yaw) * lat);
-        post.castShadow = true;
-        scene.add(post);
-      });
     }
 
     const finishLine = new THREE.Mesh(
@@ -1421,7 +1638,34 @@
     finishLine.position.set(roadCenterX(finishAt), 0.04, -finishAt);
     scene.add(finishLine);
 
-    addRoadsideScenery(scene, finishAt);
+    function trackPos(laneX, s) {
+      const r = roadRight(s);
+      return {
+        x: roadCenterX(s) + r.x * laneX,
+        z: -s + r.z * laneX,
+      };
+    }
+
+    // Procedural facades first; swap to Venice HDR photo maps when bake finishes
+    addRoadsideScenery(scene, finishAt, null);
+    loadHdr().then(function (tex) {
+      return bakePhotoFacades(renderer, tex, 8).then(function (maps) {
+        if (!maps || !maps.length) return;
+        let fi = 0;
+        scene.traverse(function (obj) {
+          if (!obj.isMesh || !obj.userData.facade || !obj.material) return;
+          const map = maps[fi % maps.length];
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(function (mat, mi) {
+            // Keep roof (+y index 2) tiled; refresh street/side photo maps
+            if (Array.isArray(obj.material) && mi === 2) return;
+            mat.map = map;
+            mat.needsUpdate = true;
+          });
+          fi += 1;
+        });
+      });
+    }).catch(function () {});
     const pickups = spawnRacePickups(scene, finishAt);
 
     let player = buildCar(car);
@@ -1437,7 +1681,8 @@
       { mesh: buildCar({ body: "#38bdf8", accent: "#e0f2fe", cabin: "#0c4a6e", style: "muscle" }), x: 1.55, dist: 14, speed: raceSpeeds.base * 0.93, wheels: [] },
     ];
     rivals.forEach(function (r) {
-      r.mesh.position.set(roadCenterX(r.dist) + r.x, 0, -r.dist);
+      const pos = trackPos(r.x, r.dist);
+      r.mesh.position.set(pos.x, 0, pos.z);
       r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
       r.mesh.visible = false;
       scene.add(r.mesh);
@@ -1447,30 +1692,30 @@
       if (player && player.parent) scene.remove(player);
       player = obj;
       player.rotation.y = (player.userData.faceYaw || 0) + roadYaw(dist);
-      player.position.set(roadCenterX(dist) + x, 0, -dist);
+      const pos = trackPos(x, dist);
+      player.position.set(pos.x, 0, pos.z);
       playerWheels = collectWheels(player);
       addGlowLights(player);
       scene.add(player);
     }
 
+    function mountRival(i, obj) {
+      if (rivals[i].mesh && rivals[i].mesh.parent) scene.remove(rivals[i].mesh);
+      rivals[i].mesh = obj;
+      const pos = trackPos(rivals[i].x, rivals[i].dist);
+      rivals[i].mesh.position.set(pos.x, 0, pos.z);
+      rivals[i].mesh.rotation.y = (obj.userData.faceYaw || 0) + roadYaw(rivals[i].dist);
+      rivals[i].wheels = collectWheels(obj);
+      rivals[i].mesh.visible = true;
+      scene.add(rivals[i].mesh);
+    }
+
     loadCarModel(car).then(mountPlayer).catch(function () {});
     loadCarModel({ body: "#f97316", style: "racer", index: 2 }).then(function (obj) {
-      if (rivals[0].mesh.parent) scene.remove(rivals[0].mesh);
-      rivals[0].mesh = obj;
-      rivals[0].mesh.rotation.y = obj.userData.faceYaw || 0;
-      rivals[0].mesh.position.set(rivals[0].x, 0, -rivals[0].dist);
-      rivals[0].wheels = collectWheels(obj);
-      rivals[0].mesh.visible = true;
-      scene.add(rivals[0].mesh);
+      mountRival(0, obj);
     });
     loadCarModel({ body: "#38bdf8", style: "muscle", index: 3 }).then(function (obj) {
-      if (rivals[1].mesh.parent) scene.remove(rivals[1].mesh);
-      rivals[1].mesh = obj;
-      rivals[1].mesh.rotation.y = obj.userData.faceYaw || 0;
-      rivals[1].mesh.position.set(rivals[1].x, 0, -rivals[1].dist);
-      rivals[1].wheels = collectWheels(obj);
-      rivals[1].mesh.visible = true;
-      scene.add(rivals[1].mesh);
+      mountRival(1, obj);
     });
 
     let x = 0;
@@ -1600,7 +1845,7 @@
     }
 
     function worldX(laneX, s) {
-      return roadCenterX(s) + laneX;
+      return trackPos(laneX, s).x;
     }
 
     function tryCollect() {
@@ -1649,7 +1894,8 @@
       const yaw = roadYaw(dist);
       const steerYaw = -steer * 0.14;
       const roll = -steer * 0.045;
-      player.position.set(worldX(x, dist), 0, -dist);
+      const pPos = trackPos(x, dist);
+      player.position.set(pPos.x, 0, pPos.z);
       player.rotation.set(0, face + yaw + steerYaw, roll);
       playerWheels.forEach(function (wheel) { wheel.rotateX(spd * dt * 4.5); });
 
@@ -1657,7 +1903,8 @@
         r.dist += (r.speed + Math.sin(dist * 0.35 + i) * 0.12) * dt;
         r.x += Math.sin(dist * 0.2 + i * 2) * 0.35 * dt;
         r.x = Math.max(-LANE_MAX, Math.min(LANE_MAX, r.x));
-        r.mesh.position.set(worldX(r.x, r.dist), 0, -r.dist);
+        const rp = trackPos(r.x, r.dist);
+        r.mesh.position.set(rp.x, 0, rp.z);
         r.mesh.rotation.y = (r.mesh.userData.faceYaw || 0) + roadYaw(r.dist);
         r.wheels.forEach(function (wheel) { wheel.rotateX(r.speed * dt * 4.5); });
       });
@@ -1716,8 +1963,11 @@
       // Sit slightly outside the lane and look farther ahead so S-curves read
       const camBack = Math.max(0, dist - 5.5);
       const lookS = dist + 14;
-      camera.position.set(worldX(x * 0.15, camBack), 2.55, -dist + 7.6);
-      camera.lookAt(worldX(x * 0.35, lookS), 0.45, -lookS);
+      const camP = trackPos(x * 0.15, camBack);
+      const lookP = trackPos(x * 0.35, lookS);
+      // Stay a bit behind the car along -Z while hugging the curve laterally
+      camera.position.set(camP.x, 2.55, camP.z + 7.6);
+      camera.lookAt(lookP.x, 0.45, lookP.z);
       // Slow cloud drift in camera space (keeps sky lively without world fog washout)
       if (skyFx && skyFx.clouds) {
         const t = performance.now() * 0.00015;
@@ -1807,6 +2057,17 @@
           dist: dist,
           finishAt: finishAt,
           x: x,
+          playerYaw: player ? player.rotation.y : 0,
+          roadYaw: roadYaw(dist),
+          faceYaw: player && player.userData ? player.userData.faceYaw : 0,
+          rivalYaws: rivals.map(function (r) {
+            return {
+              yaw: r.mesh ? r.mesh.rotation.y : 0,
+              face: r.mesh && r.mesh.userData ? r.mesh.userData.faceYaw : 0,
+              dist: r.dist,
+              road: roadYaw(r.dist),
+            };
+          }),
           nitroCharges: nitroCharges,
           lettersGot: lettersGot,
           numbersGot: numbersGot,
