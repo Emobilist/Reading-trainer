@@ -1231,6 +1231,30 @@ button {
     0 18px 36px rgba(70, 42, 16, 0.28);
 }
 
+.case-section-label {
+  grid-column: 1 / -1;
+  margin: 10px 4px 6px;
+  font-weight: 800;
+  font-size: 0.85rem;
+  color: #5b4630;
+}
+
+.diecast-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(100%, 168px);
+}
+
+.diecast-wrap .diecast,
+.diecast-wrap .diecast-photo {
+  grid-area: 1 / 1;
+}
+
+.diecast-wrap .diecast-photo[hidden] {
+  display: none !important;
+}
+
 .case-cell {
   position: relative;
   min-height: 128px;

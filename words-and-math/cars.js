@@ -96,13 +96,8 @@
     const h = Math.round(w * 0.48);
     const sticker = car.sticker ? stickerGlyph(car.sticker) : "";
     const spoiler = car.style === "racer" || car.style === "muscle" || car.style === "hotrod";
-    if (global.WMCarGL && WMCarGL.available()) {
-      return '<img class="diecast-photo size-' + size + '" alt="" data-id="' + (car.id || "") +
-        '" data-body="' + car.body + '" data-accent="' + (car.accent || "") +
-        '" data-style="' + (car.style || "coupe") + '" data-index="' + (car.index || 0) +
-        '" data-sticker="' + (car.sticker || "") + '"/>';
-    }
-    return (
+    // Always paint a visible SVG first — GL thumbs are async and often blank on iPhone
+    const svg =
       '<svg class="diecast size-' + size + '" viewBox="0 0 160 76" width="' + w + '" height="' + h + '" aria-hidden="true">' +
       '<ellipse cx="80" cy="68" rx="58" ry="5" fill="rgba(40,24,8,0.22)"/>' +
       (spoiler
@@ -121,7 +116,16 @@
       (sticker
         ? '<text x="84" y="46" text-anchor="middle" font-size="12">' + sticker + "</text>"
         : "") +
-      "</svg>"
+      "</svg>";
+    if (!(global.WMCarGL && WMCarGL.available()) || opts.svgOnly) return svg;
+    return (
+      '<span class="diecast-wrap size-' + size + '">' +
+      svg +
+      '<img class="diecast-photo size-' + size + '" alt="" hidden data-id="' + (car.id || "") +
+        '" data-body="' + car.body + '" data-accent="' + (car.accent || "") +
+        '" data-style="' + (car.style || "coupe") + '" data-index="' + (car.index || 0) +
+        '" data-sticker="' + (car.sticker || "") + '"/>' +
+      "</span>"
     );
   }
 

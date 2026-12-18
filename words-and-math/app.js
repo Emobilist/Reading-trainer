@@ -62,9 +62,13 @@
   }
 
   function syncCarsFromStars(p) {
-    const owned = new Set(p.cars || []);
+    const owned = new Set();
+    // Keep only car IDs that still map to a real level (drops orphans like old demos)
+    (p.cars || []).forEach(function (id) {
+      if (Cars.carById(id, C.MATH_LEVELS, C.LETTER_LEVELS)) owned.add(id);
+    });
     function take(mode, list) {
-      list.forEach(function (lvl, i) {
+      list.forEach(function (lvl) {
         if ((p.levelStars[lvl.id] || 0) >= lvl.starsToClear) {
           owned.add(mode + "-" + lvl.id);
         }
@@ -72,6 +76,10 @@
     }
     take("math", C.MATH_LEVELS);
     take("letters", C.LETTER_LEVELS);
+    // If the chip said they had cars but every ID was invalid, give the first math car back
+    if (!owned.size && (p.cars || []).length) {
+      if (C.MATH_LEVELS[0]) owned.add("math-" + C.MATH_LEVELS[0].id);
+    }
     p.cars = Array.from(owned);
     if (p.selectedCarId && p.cars.indexOf(p.selectedCarId) < 0) p.selectedCarId = p.cars[0] || null;
     if (!p.selectedCarId && p.cars.length) p.selectedCarId = p.cars[0];
@@ -236,20 +244,35 @@
   }
 
   function renderGarage() {
+    syncCarsFromStars(state.progress);
+    saveProgress();
     const owned = new Set(state.progress.cars);
     const slots = allSlots();
-    els.garageSub.textContent = `${owned.size} of ${slots.length} cars · Nitros ${state.progress.nitros}`;
-    els.setzkasten.innerHTML = slots
-      .map(function (slot) {
-        const has = owned.has(slot.car.id);
-        if (!has) {
-          return `<div class="case-cell empty" aria-label="Empty slot ${slot.car.index}"><span class="case-empty">${slot.mode === "math" ? "M" : "L"}${slot.index + 1}</span></div>`;
-        }
-        const selected = state.progress.selectedCarId === slot.car.id ? " selected" : "";
-        const shown = lookedCar(slot.car.id) || slot.car;
-        return `<button type="button" class="case-cell filled${selected}" data-car="${slot.car.id}" aria-label="${escapeHtml(shown.name)}">${Cars.carMarkup(shown, { size: "sm" })}<span class="case-label">${escapeHtml(shown.name)}</span></button>`;
-      })
-      .join("");
+    const ownedSlots = slots.filter(function (s) { return owned.has(s.car.id); });
+    const emptySlots = slots.filter(function (s) { return !owned.has(s.car.id); });
+    els.garageSub.textContent = `${ownedSlots.length} of ${slots.length} cars · Nitros ${state.progress.nitros}`;
+    updateChrome();
+
+    function cellHtml(slot, has) {
+      if (!has) {
+        return `<div class="case-cell empty" aria-label="Empty slot ${slot.car.index}"><span class="case-empty">${slot.mode === "math" ? "M" : "L"}${slot.index + 1}</span></div>`;
+      }
+      const selected = state.progress.selectedCarId === slot.car.id ? " selected" : "";
+      const shown = lookedCar(slot.car.id) || slot.car;
+      return `<button type="button" class="case-cell filled${selected}" data-car="${slot.car.id}" aria-label="${escapeHtml(shown.name)}">${Cars.carMarkup(shown, { size: "sm" })}<span class="case-label">${escapeHtml(shown.name)}</span></button>`;
+    }
+
+    let html = "";
+    if (ownedSlots.length) {
+      html += `<div class="case-section-label">Your cars</div>`;
+      html += ownedSlots.map(function (s) { return cellHtml(s, true); }).join("");
+    } else {
+      html += `<div class="case-section-label">No cars yet — clear a level to win one!</div>`;
+    }
+    html += `<div class="case-section-label">Still locked</div>`;
+    html += emptySlots.map(function (s) { return cellHtml(s, false); }).join("");
+    els.setzkasten.innerHTML = html;
+
     els.setzkasten.querySelectorAll(".case-cell.filled").forEach(function (btn) {
       btn.addEventListener("click", function () {
         openCar3D(btn.dataset.car);

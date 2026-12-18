@@ -1233,8 +1233,12 @@
         sticker: img.dataset.sticker || "",
       };
       thumb(car).then(function (src) {
+        if (!src || !img.isConnected) return;
         img.src = src;
-      });
+        img.hidden = false;
+        const svg = img.parentElement && img.parentElement.querySelector("svg.diecast");
+        if (svg) svg.hidden = true;
+      }).catch(function () {});
     });
   }
 
