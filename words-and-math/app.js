@@ -1291,7 +1291,19 @@
 
     try {
       const params = new URLSearchParams(location.search);
-      if (params.get("practice") === "1") {
+      const wantPractice =
+        params.get("practice") === "1" ||
+        params.get("race") === "1" ||
+        params.get("testrace") === "1";
+      // Direct test links jump into the 3D race (no nitro gate / lobby wait)
+      const autoStart =
+        params.get("race") === "1" ||
+        params.get("testrace") === "1" ||
+        params.get("practice") === "1" ||
+        params.get("autostart") === "1";
+      // ?lobby=1 keeps the car picker when you still want to choose a car
+      const stayInLobby = params.get("lobby") === "1";
+      if (wantPractice) {
         state.practiceRace = true;
         if (!state.progress.nameMath) {
           state.progress.nameMath = "Tester";
@@ -1302,9 +1314,22 @@
           state.progress.cars.push(id);
           state.progress.selectedCarId = id;
         }
+        // Prefer a real car model if the player already owns one
+        if (!state.progress.selectedCarId && state.progress.cars.length) {
+          state.progress.selectedCarId = state.progress.cars[0];
+        }
         saveProgress();
+        updateChrome();
         showScreen("race");
         openRaceLobby();
+        if (autoStart && !stayInLobby) {
+          // Skip lobby — jump straight into the 3D race for testing
+          setTimeout(function () {
+            requestRaceGyro().finally(function () {
+              beginRace();
+            });
+          }, 120);
+        }
       }
     } catch (e) {}
   }
