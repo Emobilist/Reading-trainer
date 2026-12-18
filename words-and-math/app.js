@@ -286,12 +286,17 @@
     if (!car) return;
     state.viewingCarId = carId;
     els.car3dTitle.textContent = car.name;
+    const vmax = Cars.carVmax ? Cars.carVmax(car) : car.vmax || 120;
+    if (els.car3dVmax) {
+      els.car3dVmax.textContent = "VMAX " + vmax;
+      els.car3dVmax.hidden = false;
+    }
     if (state.carViewer) state.carViewer.stop();
     state.carViewer = Cars.createViewer(els.car3dRoot);
     state.carViewer.show(car);
     renderCustomize();
     els.car3dOverlay.classList.add("show");
-    speak(car.name);
+    speak(car.name + ". V max " + vmax);
   }
 
   function closeCar3D() {
@@ -1046,6 +1051,7 @@
     els.raceDoneBtn = $("raceDoneBtn");
     els.car3dOverlay = $("car3dOverlay");
     els.car3dTitle = $("car3dTitle");
+    els.car3dVmax = $("car3dVmax");
     els.car3dRoot = $("car3dRoot");
     els.carCustomize = $("carCustomize");
     els.timesBoard = $("timesBoard");
